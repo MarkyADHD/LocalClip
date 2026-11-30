@@ -3,7 +3,7 @@ import subprocess
 
 import pytest
 
-from src.highlights import Scene, build_project, ground_scenes, select_scenes
+from src.highlights import Mistake, Scene, build_project, find_retakes, ground_cuts, ground_scenes, select_scenes, split_sentences
 from src.project_document import ProjectDocument, read_json
 from src.services.project_service import prepare_asset_files
 
@@ -64,3 +64,65 @@ def test_build_project_lays_scenes_out_and_reuses_the_words(tmp_path):
     meta = read_json(folder / "meta.json")
     assert (meta["status"], meta["transcript"]) == ("ready", "ready")
     assert read_json(folder / "transcript.json")["words"] == [{"s": 1.0, "e": 1.4, "t": "hello"}]
+
+
+def say(text):
+    """Words 0.3 s long and 0.1 s apart, in seconds; "|" is a 2 s pause."""
+    words, t = [], 0.0
+    for token in text.split(" "):
+        if token == "|":
+            t += 2
+            continue
+        words.append({"s": round(t, 3), "e": round(t + 0.3, 3), "t": token})
+        t += 0.4
+    return words
+
+
+def test_sentences_end_at_punctuation_not_at_a_breath():
+    words = say("First up, and | this is the one. Nope. That was")
+    assert split_sentences(words) == [(0, 6), (7, 7), (8, 9)]
+
+
+def test_clean_edit_cuts_marked_sentences_with_the_pause_after_and_long_pauses():
+    words = say("Hi all. Rockstar fixed changes. Nope. | Rockstar fixed bugs. Hey chat. Bye now. | | Done.")
+    sentences = split_sentences(words)  # 0 Hi all. 1 Rockstar fixed changes. 2 Nope. 3 Rockstar fixed bugs. 4 Hey chat. 5 Bye now. 6 Done.
+    cuts = ground_cuts(
+        [Mistake(first=1, last=2, reason="retake", keep=3), Mistake(first=4, last=4, reason="aside"),
+         Mistake(first=5, last=5, reason="retake", keep=2)],  # keeps a take it cuts: ignored
+        sentences, words, 30,
+    )
+    by_reason = [(c["reason"], c["start"], c["end"]) for c in cuts]
+    r = lambda v: round(v, 3)  # noqa: E731
+    # The retake runs from just before "Rockstar" to just before the kept "Rockstar", pause included.
+    assert by_reason[0] == ("retake", r(words[2]["s"] - 0.05), r(words[6]["s"] - 0.15))
+    assert by_reason[1] == ("ai", r(words[9]["s"] - 0.05), r(words[11]["s"] - 0.05))
+    # The 4 s pause before "Done." keeps 0.25 s each side; the end of the video after the last word goes.
+    assert by_reason[2] == ("silence", r(words[12]["e"] + 0.25), r(words[13]["s"] - 0.25))
+    assert by_reason[3][0] == "silence" and by_reason[3][2] == 30
+    assert len(cuts) == 4
+
+
+def test_clean_edit_also_catches_word_for_word_retakes_the_ai_missed():
+    words = say("bumpers falling off cars, bumpers falling off cars too easily.")
+    cuts = ground_cuts([], split_sentences(words), words, 0)
+    assert [(c["reason"], c["start"]) for c in cuts] == [("retake", 0)]
+    texts = "we gotta we gotta max this out".split()
+    assert find_retakes(texts, [(k * 0.4, k * 0.4 + 0.3) for k in range(len(texts))]) == [(0, 2)]
+    texts = "oh my god oh my god oh my god we did it".split()
+    assert find_retakes(texts, [(k * 0.4, k * 0.4 + 0.3) for k in range(len(texts))]) == []
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg is not installed")
+def test_build_project_for_a_clean_edit_plays_everything_but_the_cuts(tmp_path):
+    video = tmp_path / "upload.mp4"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=6",
+         "-f", "lavfi", "-i", "sine=duration=6", "-shortest", "-pix_fmt", "yuv420p", str(video)],
+        check=True,
+    )
+    cuts = [{"start": 1.0, "end": 2.0, "reason": "retake"}, {"start": 4.0, "end": 4.5, "reason": "silence"}]
+    project_id, asset_id, _ = build_project(str(tmp_path), "me", "Patch notes", video, [], [], cuts)
+    document = ProjectDocument.model_validate(read_json(tmp_path / "projects" / project_id / "document.json")["document"])
+    assert [(c.start, c.duration, c.offset) for c in document.clips] == [(0, 1, 0), (1, 2, 2), (3, 1.5, 4.5)]
+    assert [(c.asset, c.start, c.end, c.reason) for c in document.cuts] == [(asset_id, 1, 2, "retake"), (asset_id, 4, 4.5, "silence")]
+    assert document.chapters == []

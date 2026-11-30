@@ -47,7 +47,7 @@ from ..clip_source_map import (
 )
 from ..ai import _format_minutes_label, get_most_relevant_parts_by_transcript, keep_part_seconds, title_clip
 from ..claude_code import check_signed_in
-from ..highlights import pick_scenes
+from ..highlights import CLEAN, pick_cuts, pick_scenes, project_words
 from ..config import get_config
 
 logger = logging.getLogger(__name__)
@@ -605,6 +605,16 @@ class VideoService:
                 except Exception as exc:
                     logger.warning("Clip signal extraction failed: %s", exc)
                     clip_signals = None
+                if long_form == CLEAN:
+                    if progress_callback:
+                        await progress_callback(50, "Finding retakes and mistakes...", "processing")
+                    words = project_words((load_cached_transcript_data(video_path) or {}).get("words") or [])
+                    return {
+                        "cuts": await pick_cuts(words, file_duration or 0, clip_request),
+                        "scenes": [],
+                        "video_path": str(video_path),
+                        "transcript": transcript,
+                    }
                 if long_form is not None:
                     if progress_callback:
                         await progress_callback(50, "Finding the best scenes...", "processing")
