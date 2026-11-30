@@ -9,6 +9,7 @@ import {
   deleteClips,
   docDuration,
   findFillers,
+  findRetakes,
   findSilences,
   keptRanges,
   keptWords,
@@ -143,4 +144,59 @@ describe("project document", () => {
     expect(setWordsText(doc, "vid", words, 0, 0, "Hello").wordEdits.vid).toEqual({});
     expect(shown(resetWordsText(next, "vid", 0, 5))).toEqual(words.map((w) => w.t));
   });
+
+  it("finds retakes, keeps the last take and leaves repeats said on purpose", () => {
+    // Words 0.3 s long, 0.1 s apart; "|" is a 1.2 s pause.
+    const say = (text: string) => {
+      const out: Word[] = [];
+      let t = 0;
+      for (const token of text.split(" ")) {
+        if (token === "|") t += 1.2;
+        else {
+          out.push({ s: round3(t), e: round3(t + 0.3), t: token });
+          t += 0.4;
+        }
+      }
+      return out;
+    };
+    const round3 = (v: number) => Math.round(v * 1000) / 1000;
+    const texts = (w: Word[]) => findRetakes(w).map((r) => [w.slice(r.first, r.keep).map((x) => x.t).join(" "), w[r.keep].t]);
+
+    const flub = say("Hey. So today we're going to look at the uh new | So today we're going to look at the new GPU.");
+    expect(texts(flub)).toEqual([["So today we're going to look at the uh new", "So"]]);
+    const [r] = findRetakes(flub);
+    // From just before the first take to just before the kept one: the pause between them goes too.
+    expect(r.range[0]).toBeGreaterThan(flub[0].e);
+    expect(r.range[0]).toBeLessThan(flub[1].s);
+    expect(r.range[1]).toBeGreaterThan(flub[r.keep - 1].e + 1);
+    expect(r.range[1]).toBeLessThan(flub[r.keep].s);
+
+    // Three takes are one retake that keeps the third.
+    expect(texts(say("I think we should | I think we need | I think we need to go now"))).toEqual([
+      ["I think we should I think we need", "I"],
+    ]);
+    // A false start that restarts straight away.
+    expect(texts(say("we gotta we gotta max this out"))).toEqual([["we gotta", "we"]]);
+    // On purpose, or just the same words twice: nothing.
+    expect(findRetakes(say("Let's go. Let's go. We won"))).toEqual([]);
+    expect(findRetakes(say("oh my god oh my god oh my god we did it"))).toEqual([]);
+    expect(findRetakes(say("hold up hold up hold up is that him"))).toEqual([]);
+    expect(findRetakes(say("if you go left you die, if you go right you win"))).toEqual([]);
+    expect(findRetakes(say("go go go go go"))).toEqual([]);
+    // Said again after a long wait is not a retake.
+    expect(findRetakes(say("this is the plan | | | | | this is the plan for tonight"))).toEqual([]);
+
+    // The cut lands on the quietest moment near each edge.
+    const wave = new Uint8Array(200).fill(200);
+    const quiet = Math.floor((flub[r.keep].s - 0.1) * 20);
+    wave[quiet] = 5;
+    expect(findRetakes(flub, wave)[0].range[1]).toBeCloseTo((quiet + 0.5) / 20, 3);
+
+    // Cutting it takes the earlier take off the timeline and keeps the last.
+    const flubDoc = cutRanges(doc, "vid", [r.range], "retake");
+    const kept = keptWords(flub, keptRanges(flubDoc, "vid"));
+    expect(Array.from(kept)).toEqual(flub.map((_, i) => (i >= r.first && i < r.keep ? 0 : 1)));
+    expect(flubDoc.cuts[0].reason).toBe("retake");
+  });
 });
+

@@ -103,7 +103,7 @@ class Cut(Model):
     asset: str = Field(pattern=ID)
     start: float = Field(ge=0)
     end: float = Field(gt=0)
-    reason: Literal["manual", "silence", "filler", "ai"] = "manual"
+    reason: Literal["manual", "silence", "filler", "ai", "retake"] = "manual"
 
 
 class Chapter(Model):

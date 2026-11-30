@@ -25,6 +25,15 @@ them and closes the gap, and records the cut so it can be restored.
 Deleting or typing over selected words changes only their captions (`setWordsText`, kept in
 `wordEdits`; "" hides a word from the captions); the video is cut only by the "Cut from video" button.
 
+## Retakes
+
+"Remove retakes" (`findRetakes` in `document.ts`) finds lines that were started and said again: a restart within
+30 s, with no pause over 5 s, that opens with the same 2+ words and repeats 70% of the earlier take in order. Every
+earlier take and the pause after it are cut (reason `retake`), and the last take stays. Each cut edge sits in the
+pause before a word, moved to the quietest waveform slice within 0.15 s, so it never lands inside a word. Short lines
+said again whole ("Let's go. Let's go.") and chants are left alone. The popover lists every retake to untick or
+jump to; "Put back" restores them.
+
 ## Preview and export
 
 The preview (`components/project/engine.ts`) plays the preview copies on a canvas. The export
