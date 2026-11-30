@@ -13,6 +13,7 @@ import {
   cutSavings,
   cutSource,
   findFillers,
+  findRetakes,
   findSilences,
   keptRanges,
   keptWords,
@@ -29,12 +30,13 @@ import {
 import type { Engine } from "./engine";
 import type { Project } from "./use-project";
 
-const REASON = { manual: "m", silence: "s", filler: "f", ai: "a" } as const;
+const REASON = { manual: "m", silence: "s", filler: "f", ai: "a", retake: "r" } as const;
 const CUT_STYLE: Record<string, string> = {
   m: "text-muted-foreground/60 line-through decoration-destructive/70",
   s: "text-muted-foreground/60 line-through decoration-sky-400/70",
   f: "text-muted-foreground/60 line-through decoration-amber-400/70",
   a: "text-muted-foreground/60 line-through decoration-violet-400/70",
+  r: "text-muted-foreground/60 line-through decoration-rose-400/70",
   x: "text-muted-foreground/60 line-through",
 };
 
@@ -275,6 +277,7 @@ export function TranscriptPanel({ project, engine }: { project: Project; engine:
         )}
         <SilenceTool project={project} assetId={asset.id} words={words} wave={waves[asset.id]} />
         <FillerTool project={project} assetId={asset.id} words={words} />
+        <RetakeTool project={project} assetId={asset.id} words={words} wave={waves[asset.id]} onPick={goTo} />
         <div className="relative ml-auto">
           <Search className="pointer-events-none absolute left-2 top-2 size-3.5 text-muted-foreground" />
           <Input
@@ -507,6 +510,80 @@ function FillerTool({ project, assetId, words }: { project: Project; assetId: st
           </Button>
           {existing > 0 && (
             <Button size="sm" variant="outline" onClick={() => project.update((d) => restoreCuts(d, (c) => c.asset === assetId && c.reason === "filler"))}>
+              Put {existing} back
+            </Button>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function RetakeTool({ project, assetId, words, wave, onPick }: { project: Project; assetId: string; words: Word[]; wave?: Uint8Array; onPick: (index: number) => void }) {
+  const doc = project.doc!,
+    asset = project.assets[assetId];
+  const [open, setOpen] = useState(false);
+  const [skipped, setSkipped] = useState<Set<number>>(new Set());
+  const found = useMemo(() => (open ? findRetakes(words, wave, asset.waveRate) : []), [open, words, wave, asset.waveRate]);
+  // Only the ones still on the timeline; a retake already cut is not offered again.
+  const onTimeline = useMemo(() => found.filter((r) => cutSavings(doc, assetId, [r.range]).count), [found, doc, assetId]);
+  const ranges = onTimeline.filter((r) => !skipped.has(r.first)).map((r) => r.range);
+  const savings = cutSavings(doc, assetId, ranges);
+  const existing = doc.cuts.filter((c) => c.asset === assetId && c.reason === "retake").length;
+  const text = (a: number, b: number) => words.slice(a, b).map((w) => w.t).join(" ");
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="outline" className="h-8" disabled={!words.length}>
+          <Sparkles /> Remove retakes
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-96 space-y-3">
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Lines you started and said again. The earlier takes and the pause after them are cut, the last take stays. Untick
+          any you want to keep; click one to watch it.
+        </p>
+        {onTimeline.length > 0 && (
+          <ul className="max-h-72 space-y-1 overflow-y-auto pr-1" data-testid="retakes">
+            {onTimeline.map((r) => (
+              <li key={r.first} className="flex items-start gap-2 rounded-md p-1.5 text-xs hover:bg-accent">
+                <Checkbox
+                  aria-label="Cut this retake"
+                  className="mt-0.5"
+                  checked={!skipped.has(r.first)}
+                  onCheckedChange={(value) =>
+                    setSkipped((old) => {
+                      const next = new Set(old);
+                      if (value === true) next.delete(r.first);
+                      else next.add(r.first);
+                      return next;
+                    })
+                  }
+                />
+                <button type="button" className="min-w-0 flex-1 text-left leading-relaxed" onClick={() => onPick(r.first)}>
+                  <span className="text-muted-foreground line-through decoration-rose-400/70">{text(r.first, r.keep)}</span>{" "}
+                  <span>{text(r.keep, Math.min(r.keep + 8, words.length))}…</span>
+                </button>
+                <span className="shrink-0 tabular-nums text-muted-foreground">{timecode(r.range[1] - r.range[0])}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Savings {...savings} noun="retake" />
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            className="flex-1"
+            disabled={!savings.count}
+            onClick={() => {
+              project.update((d) => cutRanges(d, assetId, ranges, "retake"));
+              setOpen(false);
+            }}
+          >
+            Cut {savings.count || ""} retakes
+          </Button>
+          {existing > 0 && (
+            <Button size="sm" variant="outline" onClick={() => project.update((d) => restoreCuts(d, (c) => c.asset === assetId && c.reason === "retake"))}>
               Put {existing} back
             </Button>
           )}

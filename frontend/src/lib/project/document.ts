@@ -63,7 +63,7 @@ export interface Cut {
   asset: string;
   start: number;
   end: number;
-  reason: "manual" | "silence" | "filler" | "ai";
+  reason: "manual" | "silence" | "filler" | "ai" | "retake";
 }
 export interface Chapter {
   time: number;
@@ -815,6 +815,87 @@ export function findFillers(words: Word[], fillers: string[]): [number, number][
     i += match.length - 1;
   }
   return ranges;
+}
+/** A line said more than once: words[first..keep-1] are the earlier takes, words[keep..] the one kept. */
+export interface Retake {
+  first: number;
+  keep: number;
+  range: [number, number];
+}
+/** Longest common subsequence length of two short token lists. */
+function lcs(a: string[], b: string[]) {
+  let row = new Array(b.length + 1).fill(0);
+  for (const x of a) {
+    const next = [0];
+    for (let k = 0; k < b.length; k++) next.push(x === b[k] ? row[k] + 1 : Math.max(row[k + 1], next[k]));
+    row = next;
+  }
+  return row[b.length];
+}
+/**
+ * Lines the speaker started, flubbed and said again: the earlier takes are cut and the last one kept.
+ * A take is a run of words that a restart within 30 s (and no pause over 5 s) opens the same way (2+ words,
+ * not one word over and over) and mostly repeats (70%+ of its words, in order). Back-to-back takes become
+ * one retake. Short lines said again whole ("Let's go. Let's go.") and chants are left alone.
+ */
+export function findRetakes(words: Word[], wave?: Uint8Array, waveRate = 20): Retake[] {
+  const tokens = words.map((w) => plain(w.t));
+  const found: Retake[] = [];
+  for (let i = 0; i < words.length; ) {
+    let keep = -1,
+      next = i + 1;
+    for (let j = i + 1; j < words.length && j - i <= 40 && words[j].s - words[i].s <= 30; j++) {
+      // A long wait before saying it again is the stream going on (gameplay), not a retake.
+      if (words[j].s - words[j - 1].e > 5) break;
+      if (!tokens[i] || tokens[j] !== tokens[i]) continue;
+      let m = 0;
+      while (i + m < j && tokens[i + m] === tokens[j + m]) m++;
+      if (m < 2 || new Set(tokens.slice(i, i + m)).size < 2) continue;
+      const take = tokens.slice(i, j);
+      if (lcs(take, tokens.slice(j, j + take.length + 2)) < take.length * 0.7) continue;
+      // Said again on purpose ("Let's go. Let's go.", "hold up hold up hold up"): keep it all, and
+      // step past it so its second half is not taken for a retake of its own.
+      let end = j;
+      while (m === take.length && take.every((t, k) => tokens[end + k] === t)) end += take.length;
+      if (isChant(take) || end - i >= 3 * take.length || (m === take.length && m <= 4 && /[.!?]$/.test(words[j - 1].t)))
+        next = end - take.length;
+      else keep = j;
+      break;
+    }
+    if (keep < 0) {
+      i = next;
+      continue;
+    }
+    const last = found[found.length - 1];
+    if (last && last.keep === i) last.keep = keep;
+    else found.push({ first: i, keep, range: [0, 0] });
+    i = keep;
+  }
+  for (const r of found) r.range = takeRange(words, r.first, r.keep, wave, waveRate);
+  return found;
+}
+/** The same phrase back to back, two or more times. */
+function isChant(tokens: string[]) {
+  for (let p = 1; p <= tokens.length / 2; p++)
+    if (tokens.length % p === 0 && tokens.every((t, k) => k < p || t === tokens[k - p])) return true;
+  return false;
+}
+/** From just before words[first] to just before words[keep], each edge moved to the quietest moment near it. */
+function takeRange(words: Word[], first: number, keep: number, wave?: Uint8Array, waveRate = 20): [number, number] {
+  const edge = (index: number) => {
+    const before = words[index - 1]?.e ?? 0,
+      after = words[index].s;
+    const t = after - Math.min(0.15, Math.max(0, (after - before) / 2));
+    if (!wave) return t;
+    // Whisper's word times can be a little off: look up to 0.15 s around, but never inside a word.
+    const lo = Math.ceil(Math.max(before, t - 0.15) * waveRate),
+      hi = Math.floor(Math.min(after, t + 0.15) * waveRate);
+    let best = -1;
+    for (let k = lo; k < hi && k < wave.length; k++)
+      if (best < 0 || wave[k] < wave[best] || (wave[k] === wave[best] && Math.abs((k + 0.5) / waveRate - t) < Math.abs((best + 0.5) / waveRate - t))) best = k;
+    return best < 0 ? t : (best + 0.5) / waveRate;
+  };
+  return [round(edge(first)), round(edge(keep))];
 }
 /** How many of `ranges` touch the timeline and how many seconds they would remove. */
 export function cutSavings(doc: ProjectDocument, asset: string, ranges: [number, number][]) {
