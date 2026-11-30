@@ -59,9 +59,10 @@ const FRAMINGS: { id: OutputFormat; label: string; hint: string }[] = [
   { id: "original", label: "Original", hint: "Keep the source aspect ratio" },
 ];
 
-// Long video lengths in minutes; 0 keeps every scene worth watching.
+// Long video lengths in minutes; 0 keeps every scene worth watching, -1 keeps everything but the mistakes (CLEAN in highlights.py).
 const VIDEO_LENGTHS: { minutes: number; label: string; hint: string }[] = [
   { minutes: 0, label: "Auto", hint: "Every part worth watching" },
+  { minutes: -1, label: "Clean edit", hint: "Keep it all, cut retakes, mistakes and pauses" },
   { minutes: 10, label: "About 10 min", hint: "Only the very best" },
   { minutes: 20, label: "About 20 min", hint: "" },
   { minutes: 30, label: "About 30 min", hint: "" },
@@ -489,7 +490,7 @@ export default function HomeApp() {
                     </Chip>
                   </PopoverTrigger>
                   <PopoverContent align="start" className="w-[min(92vw,280px)] rounded-2xl p-2">
-                    <p className="px-2 pb-1 pt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">Length</p>
+                    <p className="px-2 pb-1 pt-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">What to keep</p>
                     <div className="flex flex-col gap-0.5" role="radiogroup" aria-label="Video length">
                       {VIDEO_LENGTHS.map((length) => (
                         <button
@@ -508,7 +509,11 @@ export default function HomeApp() {
                         </button>
                       ))}
                     </div>
-                    <p className="px-2 pb-1 pt-2 text-xs text-muted-foreground">Whole scenes, in stream order. It opens in the video editor to tweak and export.</p>
+                    <p className="px-2 pb-1 pt-2 text-xs text-muted-foreground">
+                      {videoMinutes < 0
+                        ? "For a video recorded in one go, like a script read on stream. Every cut can be put back in the video editor."
+                        : "Whole scenes, in stream order. It opens in the video editor to tweak and export."}
+                    </p>
                   </PopoverContent>
                 </Popover>
               )}

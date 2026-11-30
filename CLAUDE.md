@@ -147,6 +147,10 @@ download, transcript and stream signals, then the AI splits each 30 min of trans
 (`pick_scenes`); the best (score 60+, or the best that fit the length) go end to end on the main track of a new video editor
 project with a chapter each (`build_project`; captions off, the clip search's words reused as the asset's transcript, the
 stream hard-linked into the project so the VOD clean-up can't break it). The task completes with `project_id`.
+Its "Clean edit" choice (`long_form` -1, `CLEAN`) is for a video recorded in one go (a script read live on stream): the
+whole video is kept and the AI marks numbered sentences to cut as retake / mistake / aside (`pick_cuts`), plus word-for-word
+retakes it missed (`find_retakes`, same rules as the editor's `findRetakes`) and pauses over 1.5 s; the cuts are recorded on
+the project so the transcript shows them struck through and they can be put back.
 
 "What clips do you want?" (home screen and the Find more popover) saves `source_metadata.clip_request`; the window prompts and
 the rerank get it (`_clip_request_note` in `ai.py`), and a run with a request never reads or writes the cached analysis.

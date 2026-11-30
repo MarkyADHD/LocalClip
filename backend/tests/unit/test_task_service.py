@@ -927,7 +927,7 @@ async def test_long_form_builds_a_project_instead_of_clips(tmp_path, monkeypatch
     result = await service.process_task(task_id="task-1", url="upload://vod.mp4", source_type="video_url", user_id="me")
 
     assert service.video_service.process_video_complete.await_args.kwargs["long_form"] == 20
-    assert built.call_args.args == (str(tmp_path), "me", "GTA day 3", tmp_path / "vod.mp4", [], scenes)
+    assert built.call_args.args == (str(tmp_path), "me", "GTA day 3", tmp_path / "vod.mp4", [], scenes, None)
     queued.assert_awaited_once_with("prepare_asset", "p" * 32, "a" * 12)
     service.task_repo.save_source_metadata.assert_any_await(service.db, "task-1", {"project_id": "p" * 32})
     assert service.cache_repo.upsert_cache.await_args.kwargs["analysis_json"] == "clip picks"

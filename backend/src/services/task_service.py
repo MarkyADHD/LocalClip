@@ -690,10 +690,10 @@ class TaskService(ClipEditingMixin):
         from ..highlights import build_project
         from ..media.transcription import load_cached_transcript_data
 
-        scenes = result["scenes"]
-        if not scenes:
+        scenes, cuts = result["scenes"], result.get("cuts")
+        if not scenes and cuts is None:
             raise ValueError("The AI found nothing worth keeping in this video.")
-        await update_progress(90, f"Building your video from {len(scenes)} scenes...")
+        await update_progress(90, "Building your video..." if cuts is not None else f"Building your video from {len(scenes)} scenes...")
         cached = await self.cache_repo.get_cache(self.db, cache_key)
         await self.cache_repo.upsert_cache(  # keeps the clip search's picks for this video
             self.db, cache_key=cache_key, source_url=url, source_type=source_type, video_path=result["video_path"],
@@ -703,12 +703,20 @@ class TaskService(ClipEditingMixin):
         video = Path(result["video_path"])
         project_id, asset_id, source = await run_in_thread(
             build_project, self.config.temp_dir, user_id or task.get("user_id"), task.get("source_title") or "Highlights",
-            video, (load_cached_transcript_data(video) or {}).get("words") or [], scenes,
+            video, (load_cached_transcript_data(video) or {}).get("words") or [], scenes, cuts,
         )
         await self.task_repo.save_source_metadata(self.db, task_id, {"project_id": project_id})
         await JobQueue.enqueue_job("prepare_asset", project_id, asset_id)
-        kept = sum(s["end"] - s["start"] for s in scenes)
-        message = f"{len(scenes)} scenes, {round(kept / 60)} min. Open it in the video editor to tweak and export."
+        if cuts is not None:
+            mistakes = sum(1 for c in cuts if c["reason"] != "silence")
+            removed = sum(c["end"] - c["start"] for c in cuts)
+            message = (
+                f"Cut {mistakes} retakes and mistakes and {len(cuts) - mistakes} long pauses, {round(removed / 60)} min in all. "
+                "Open it in the video editor to check the cuts and export."
+            )
+        else:
+            kept = sum(s["end"] - s["start"] for s in scenes)
+            message = f"{len(scenes)} scenes, {round(kept / 60)} min. Open it in the video editor to tweak and export."
         completed = await self.task_repo.update_task_status(
             self.db, task_id, "completed", progress=100, progress_message=message, expected_statuses=["processing"],
         )
