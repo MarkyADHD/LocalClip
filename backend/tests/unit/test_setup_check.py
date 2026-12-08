@@ -19,8 +19,12 @@ def test_names_what_is_missing_and_is_empty_when_ready(monkeypatch, tmp_path):
     assert problem["id"] == "claude-sign-in" and problem["level"] == "warning"
 
     monkeypatch.setattr(setup_check, "find_claude", lambda: None)
+    monkeypatch.setattr(setup_check, "discover_local_models", lambda _: [])
     (problem,) = setup_check.check(_config(tmp_path))
-    assert problem["level"] == "error" and "not installed" in problem["detail"]
+    assert problem["level"] == "error" and "ollama pull" in problem["detail"]
+    monkeypatch.setattr(setup_check, "discover_local_models", lambda _: [{"llm": "ollama:a"}, {"llm": "local:b"}])
+    (problem,) = setup_check.check(_config(tmp_path))
+    assert "2 models found" in problem["detail"]
 
     # A local model that is gone, no GPU, no ffmpeg, nearly full disk.
     monkeypatch.setattr(setup_check, "discover_local_models", lambda _: [{"llm": "ollama:other"}])

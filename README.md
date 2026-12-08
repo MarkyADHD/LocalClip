@@ -121,7 +121,7 @@ You don't need a subscription, you don't upload your VODs to someone else's serv
 - An NVIDIA GPU is strongly recommended for fast transcription. It works on CPU, just slowly. 16 GB of RAM or more is recommended.
 - Plenty of disk space. VODs are big. Deleting a generation in LocalClip also deletes its downloaded VOD and clips.
 
-**Option A (recommended):** download **[`LocalClip-Setup.exe`](https://github.com/MarkyADHD/LocalClip/releases/latest/download/LocalClip-Setup.exe)** (or get it from the [latest release](https://github.com/MarkyADHD/LocalClip/releases/latest)) and run it. It installs the LocalClip app with Start menu and desktop shortcuts, then downloads LocalClip itself and asks you to sign in to Claude Code if needed (using a local model instead? type `/exit` in that window to skip the sign-in, then choose your model in Settings > AI model). Uninstall it from Windows Settings like any app (your videos and settings in `%LOCALAPPDATA%\LocalClip` are kept).
+**Option A (recommended):** download **[`LocalClip-Setup.exe`](https://github.com/MarkyADHD/LocalClip/releases/latest/download/LocalClip-Setup.exe)** (or get it from the [latest release](https://github.com/MarkyADHD/LocalClip/releases/latest)) and run it. It installs the LocalClip app with Start menu and desktop shortcuts, then downloads LocalClip itself and asks which AI should pick your clips: Claude (you sign in to Claude Code once) or a free model on your PC (no sign-in; choose it in Settings > AI model once LocalClip opens). Uninstall it from Windows Settings like any app (your videos and settings in `%LOCALAPPDATA%\LocalClip` are kept).
 
 **Option B:** double-click `Install-LocalClip.cmd` from the release, or paste this into PowerShell:
 
@@ -131,7 +131,7 @@ irm https://raw.githubusercontent.com/MarkyADHD/LocalClip/main/install.ps1 | iex
 
 Option B does the same without the setup wizard. Both:
 1. Installs Git if it's missing and downloads LocalClip to `%LOCALAPPDATA%\LocalClip`.
-2. Installs **Claude Code** if needed and asks you to sign in once with your Claude account (optional if you'll use a local model).
+2. Asks whether Claude or a local model picks your clips. For Claude it installs **Claude Code** and asks you to sign in once with your Claude account; for a local model there's nothing to sign in to.
 3. Puts the desktop app (`LocalClip.exe`) in the same folder and adds **LocalClip** and **Close LocalClip** shortcuts to your desktop and Start menu.
 4. Starts LocalClip.
 
