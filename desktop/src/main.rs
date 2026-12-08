@@ -30,11 +30,9 @@ enum Msg {
 fn main() {
     let exe = env::current_exe().unwrap();
     let Some(dir) = find_install(&exe) else {
-        // Not installed yet: run the normal installer in a visible window. It installs this app too.
-        let cmd = format!("irm https://raw.githubusercontent.com/{REPO}/main/install.ps1 | iex");
-        let _ = Command::new("cmd")
-            .args(["/c", "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &cmd, "||", "pause"])
-            .spawn();
+        // Not installed yet: send them to the installer. (It used to pipe install.ps1 into PowerShell here,
+        // which is exactly what antivirus heuristics flag as a downloader trojan.)
+        open_in_browser(&format!("https://github.com/{REPO}/releases/latest"));
         return;
     };
 
@@ -96,7 +94,7 @@ fn main() {
             }
             // Nothing has been started yet, so there is nothing to shut down.
             Event::UserEvent(Msg::Install(setup)) => {
-                start_installer(&setup, &exe);
+                start_installer(&setup);
                 *control_flow = ControlFlow::Exit;
             }
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => shut_down(&window, &dir, control_flow),
@@ -181,23 +179,11 @@ fn download_setup() -> Option<PathBuf> {
     Some(setup)
 }
 
-// Silently runs the downloaded LocalClip-Setup.exe once this process has exited, then reopens LocalClip
-// (the installed copy, or this exe if it wasn't installed by the setup).
-fn start_installer(setup: &Path, exe: &Path) {
-    let quote = |p: &Path| p.display().to_string().replace('\'', "''");
-    let script = format!(
-        "Wait-Process -Id {pid} -ErrorAction SilentlyContinue; \
-         try {{ Start-Process '{setup}' '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait }} catch {{}}; \
-         $installed=\"$env:LOCALAPPDATA\\Programs\\LocalClip\\LocalClip.exe\"; \
-         Start-Process $(if (Test-Path $installed) {{ $installed }} else {{ '{exe}' }}) '--updated'",
-        pid = std::process::id(),
-        setup = quote(setup),
-        exe = quote(exe)
-    );
-    let _ = Command::new("powershell")
-        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &script])
-        .creation_flags(NO_WINDOW)
-        .spawn();
+// Runs the downloaded LocalClip-Setup.exe silently. It closes this window if it is still open, and /reopen=yes
+// makes it start LocalClip again with "--updated" when it is done (setup.iss). No PowerShell in between: a hidden
+// script that downloads and silently runs an exe is what antivirus heuristics call a trojan.
+fn start_installer(setup: &Path) {
+    let _ = Command::new(setup).args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/reopen=yes"]).spawn();
 }
 
 #[test]
