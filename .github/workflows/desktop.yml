@@ -106,4 +106,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $version = $env:LOCALCLIP_VERSION
-          gh release create "v$version" LocalClip-Setup.exe LocalClip.exe Install-LocalClip.cmd --target $env:GITHUB_SHA --title "LocalClip v$version" --generate-notes
+          gh release create "v$version" LocalClip-Setup.exe LocalClip.exe --target $env:GITHUB_SHA --title "LocalClip v$version" --generate-notes
