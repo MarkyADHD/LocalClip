@@ -115,7 +115,9 @@ export function AiModelPicker() {
         {message ??
           (scanning
             ? "Looking for Claude Code, Ollama, LM Studio, llama.cpp, Jan, KoboldCpp and other local servers..."
-            : `${models.length} models found. Claude Code is the quickest and picks the best clips; local models keep everything on this PC.`)}
+            : models.length
+              ? `${models.length} models found. Claude Code is the quickest and picks the best clips; local models keep everything on this PC.`
+              : 'No models found. For a free one on this PC, install Ollama from ollama.com, run "ollama pull qwen3:8b", then press Rescan. Or install Claude Code and sign in with your Claude plan.')}
       </p>
     </div>
   );

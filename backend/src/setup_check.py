@@ -31,7 +31,13 @@ def _ai_problem(config: Config) -> str | None:
     provider = config.llm.split(":", 1)[0].lower()
     if provider == "claude-code":
         if not find_claude():
-            return f"Claude Code is not installed, and it picks the clips. Install it from claude.com/claude-code and sign in. {PICK_MODEL}"
+            found = len(discover_local_models(config.resolve_ollama_base_url()))
+            if found:
+                return f"Pick one of the {found} models found on this PC in Settings > AI model, or install Claude Code from claude.com/claude-code and sign in."
+            return (
+                "Install Ollama from ollama.com and run \"ollama pull qwen3:8b\" (free, runs on this PC), then pick it in "
+                "Settings > AI model. Or install Claude Code from claude.com/claude-code and sign in with your Claude plan."
+            )
         return None
     if provider in {"ollama", "local"}:
         found = {m["llm"] for m in discover_local_models(config.resolve_ollama_base_url())}
