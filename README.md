@@ -123,7 +123,7 @@ You don't need a subscription, you don't upload your VODs to someone else's serv
 
 **Option A (recommended):** download **[`LocalClip-Setup.exe`](https://github.com/MarkyADHD/LocalClip/releases/latest/download/LocalClip-Setup.exe)** (or get it from the [latest release](https://github.com/MarkyADHD/LocalClip/releases/latest)) and run it. It installs the LocalClip app with Start menu and desktop shortcuts, then downloads LocalClip itself and asks you to sign in to Claude Code if needed (using a local model instead? type `/exit` in that window to skip the sign-in, then choose your model in Settings > AI model). Uninstall it from Windows Settings like any app (your videos and settings in `%LOCALAPPDATA%\LocalClip` are kept).
 
-**Option B:** double-click `Install-LocalClip.cmd` from the release, or paste this into PowerShell:
+**Option B:** paste this into PowerShell:
 
 ```powershell
 irm https://raw.githubusercontent.com/MarkyADHD/LocalClip/main/install.ps1 | iex

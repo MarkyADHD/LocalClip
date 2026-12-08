@@ -7,6 +7,7 @@ AppId={{A3D0F5DB-1D9C-4E88-A70B-3696E0D1674D}
 AppName=LocalClip
 AppVersion={#Version}
 AppPublisher=LocalClip
+AppCopyright=Copyright (C) 2026 LocalClip contributors, AGPL-3.0
 VersionInfoVersion={#Version}
 VersionInfoProductName=LocalClip
 VersionInfoProductTextVersion={#Version}

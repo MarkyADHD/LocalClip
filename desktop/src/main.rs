@@ -13,7 +13,7 @@ use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::platform::windows::IconExtWindows;
 use tao::window::{Icon, WindowBuilder};
-use wry::{NewWindowResponse, WebContext, WebViewBuilder};
+use wry::{NewWindowResponse, WebContext, WebViewBuilder, WebViewBuilderExtWindows};
 
 const APP_URL: &str = "http://localhost:3107";
 const REPO: &str = "MarkyADHD/LocalClip";
@@ -47,6 +47,8 @@ fn main() {
     let mut context = WebContext::new(Some(dir.join(".localclip").join("webview")));
     let webview = WebViewBuilder::new_with_web_context(&mut context)
         .with_html(LOADING_PAGE)
+        // wry's default also turns off SmartScreen inside the window, which antivirus sandboxes read as evasion.
+        .with_additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI")
         // Links to other sites open in the normal browser instead of replacing the app.
         .with_navigation_handler(|url| {
             let local = url.starts_with(APP_URL) || url.starts_with("http://127.0.0.1");
