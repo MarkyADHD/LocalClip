@@ -40,7 +40,7 @@ try {
     $last = Get-ChildItem $logs -Filter *.log | Where-Object { $_.Name -notin "launcher.log", "postgres.log" }
     if ($last | Where-Object Length -gt 0) {
         $run = New-Item -ItemType Directory -Force (Join-Path $oldLogs (Get-Date -Format "yyyyMMdd-HHmmss"))
-        $last | Move-Item -Destination $run -Force
+        $last | Move-Item -Destination $run -Force -ErrorAction SilentlyContinue   # a log still held open stays where it is
     }
     Get-ChildItem $oldLogs -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -Skip 5 | Remove-Item -Recurse -Force
 } catch { Write-Host "Could not keep the old logs: $_" }
@@ -101,6 +101,9 @@ $env:PYTHONUTF8 = "1"; $env:PYTHONUNBUFFERED = "1"
 $env:NEXT_TELEMETRY_DISABLED = "1"; $env:LOCALCLIP_NATIVE = "1"
 $env:npm_config_manage_package_manager_versions = "false"   # pnpm's self-switch to packageManager's version breaks on Windows
 $env:PGPASSWORD = "supoclip_password"
+# uv's own Python goes in tools, not %APPDATA%\uv: when OneDrive or a policy redirects Roaming, Windows won't
+# follow uv's folder link there ("untrusted mount point", os error 448).
+$env:UV_PYTHON_INSTALL_DIR = Join-Path $tools "python"
 New-Item -ItemType Directory -Force $env:TEMP_DIR | Out-Null
 
 # --- Database and queue ------------------------------------------------------------------------
@@ -127,7 +130,14 @@ $started += Start-Process $redisServer.FullName -ArgumentList "--port $redisPort
     -WindowStyle Hidden -PassThru -RedirectStandardOutput "$logs\redis.log" -RedirectStandardError "$logs\redis.err.log"
 
 # Every start, so the backend always matches the lock; a no-op when nothing changed.
-Push-Location backend; Invoke-Native uv sync; Pop-Location
+Push-Location backend
+try { Invoke-Native uv sync } catch {
+    # Usually a .venv on a Python that Windows now blocks (os error 448): rebuild it on uv's Python in tools.
+    Write-Host "$_. Rebuilding the Python environment..."
+    Remove-Item .venv -Recurse -Force -ErrorAction SilentlyContinue
+    Invoke-Native uv sync --python-preference only-managed
+}
+Pop-Location
 
 # --- Build (only when the code changed) --------------------------------------------------------
 $head = git rev-parse HEAD
