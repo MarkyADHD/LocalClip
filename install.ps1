@@ -1,7 +1,7 @@
 # LocalClip installer for Windows.
 #   irm https://raw.githubusercontent.com/MarkyADHD/LocalClip/main/install.ps1 | iex
 # Puts LocalClip and its desktop app in %LOCALAPPDATA%\LocalClip, adds Start menu and desktop shortcuts, makes sure
-# Claude Code is installed and signed in, then starts LocalClip (the first start installs the rest).
+# asks whether Claude (signed in through Claude Code) or a local model picks the clips, then starts LocalClip (the first start installs the rest).
 $ErrorActionPreference = "Stop"
 $repo = "https://github.com/MarkyADHD/LocalClip.git"
 $dir = Join-Path $env:LOCALAPPDATA "LocalClip"
@@ -16,14 +16,24 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 if (Test-Path (Join-Path $dir ".git")) { git -C $dir pull --ff-only } else { git clone --depth 1 $repo $dir }
 if ($LASTEXITCODE -ne 0) { throw "Couldn't download LocalClip." }
 
-# Clip finding runs on your Claude plan through Claude Code.
-if (-not (Test-Path "$HOME\.local\bin\claude.exe")) {
-    Write-Host "Installing Claude Code..."
-    Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
-}
+# Clip finding runs on Claude through Claude Code, or on a model on this PC (Ollama, LM Studio, ...).
+# Only ask when Claude Code isn't signed in yet, so updates and reinstalls stay quiet.
 if (-not (Test-Path "$HOME\.claude\.credentials.json")) {
-    Write-Host "`nSign in to Claude Code in the window that opens, then type /exit to come back here." -ForegroundColor Yellow
-    Start-Process "$HOME\.local\bin\claude.exe" -Wait
+    Write-Host "`nWhich AI should pick your clips?" -ForegroundColor Cyan
+    Write-Host "  1  Claude, on your Claude Pro or Max plan (best clips; you sign in once)"
+    Write-Host "  2  A free model on this PC: Ollama, LM Studio and others (no account, nothing leaves your PC)"
+    if ((Read-Host "Type 1 or 2") -match '2') {
+        Write-Host "`nNo sign-in needed. Once LocalClip opens, pick your model in Settings > AI model." -ForegroundColor Green
+        Write-Host "No local model yet? Install Ollama from https://ollama.com and run: ollama pull qwen3:8b"
+        $null = Read-Host "Press Enter to carry on"
+    } else {
+        if (-not (Test-Path "$HOME\.local\bin\claude.exe")) {
+            Write-Host "Installing Claude Code..."
+            Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
+        }
+        Write-Host "`nSign in to Claude Code in the window that opens, then type /exit to come back here." -ForegroundColor Yellow
+        Start-Process "$HOME\.local\bin\claude.exe" -Wait
+    }
 }
 
 # LocalClip-Setup.exe runs this with LOCALCLIP_SETUP=1: it installs the app and shortcuts itself.

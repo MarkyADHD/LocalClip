@@ -58,7 +58,8 @@ foreach ($pkg in @(@("uv", "astral-sh.uv"), @("node", "OpenJS.NodeJS.LTS"), @("f
 }
 if (-not (Test-Cmd pnpm)) { Invoke-Native npm install -g pnpm@10; Update-Path }
 # The npm `claude.cmd` shim can't take multi-line arguments; the backend needs the native claude.exe.
-if (-not (Test-Path "$HOME\.local\bin\claude.exe")) {
+# Only for people who already have Claude Code: local-model users never need it.
+if ((Test-Cmd claude) -and -not (Test-Path "$HOME\.local\bin\claude.exe")) {
     Write-Host "Installing the native Claude Code build (uses your existing sign-in)..."
     Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
 }
