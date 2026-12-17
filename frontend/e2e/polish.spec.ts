@@ -541,3 +541,11 @@ test("captions the AI writes after the Post window moved on go to their own clip
   await page.getByRole("button", { name: "Post First clip" }).click();
   await expect(page.getByLabel("YouTube title")).toHaveValue("AI words for the first clip");
 });
+
+test("a deleted generation's page says it is gone and leads to the Library", async ({ page }) => {
+  await page.route("**/api/tasks/gone", (route) => route.fulfill({ status: 404, json: { detail: "Task not found" } }));
+  await page.goto("/tasks/gone");
+  await expect(page.getByRole("heading", { name: "This video is not here any more" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("link", { name: "Library" }).last()).toHaveAttribute("href", "/list");
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+});

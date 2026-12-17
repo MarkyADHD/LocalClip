@@ -126,6 +126,7 @@ export default function TaskPage() {
   const [clips, setClips] = useState<Clip[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false); // deleted (Back after Delete, another tab) or a bad link
   const [progress, setProgress] = useState(0);
   const [progressMessage, setProgressMessage] = useState("");
   const [isEditing, setIsEditing] = useState(false);
@@ -187,6 +188,10 @@ export default function TaskPage() {
           return fetchTaskStatus(retryCount + 1, maxRetries, background);
         }
 
+        if (taskResponse.status === 404 && !background) {
+          setNotFound(true);
+          return false;
+        }
         if (!taskResponse.ok) {
           throw new Error(await buildSupportError(taskResponse, `Failed to fetch task: ${taskResponse.status}`));
         }
@@ -542,6 +547,13 @@ export default function TaskPage() {
   };
 
   if (isLoading) return <PageLoading />;
+  if (notFound) return (
+    <main className="mx-auto w-full max-w-xl px-4 py-12">
+      <EmptyState icon={<Film className="size-7" />} title="This video is not here any more" body="It was deleted, or the link is wrong. Your other videos are in the Library.">
+        <Button asChild><Link href="/list"><ArrowLeft className="size-4" />Library</Link></Button>
+      </EmptyState>
+    </main>
+  );
   if (error) return <PageError message={error} retry={() => void fetchTaskStatus()} />;
 
   const isActive = task?.status === "processing" || task?.status === "queued";
