@@ -99,7 +99,8 @@ under `TEMP_DIR/editor/<hash-of-task-clip-and-source-version>/`:
 - Export request snapshots, progress/status, cancellation markers, and MP4 outputs.
 
 Back up this volume with generated clips. Removing it removes saved drafts and
-exports. Undo history and saved caption presets are local to the browser; the
+exports. The hourly clean-up removes the folder of a clip that was deleted or
+re-rendered (a new clip file) a day ago. Undo history and saved caption presets are local to the browser; the
 current draft is shared across devices. A changed original filename creates a new
 editing baseline rather than applying old offsets to different media.
 

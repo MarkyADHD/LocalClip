@@ -129,6 +129,33 @@ async def delete_orphan_clip_files(db: AsyncSession, config: Config) -> int:
     return freed
 
 
+async def delete_orphan_editor_files(db: AsyncSession, config: Config) -> int:
+    """Delete clip-studio folders (prepared preview, exports) of clips that are gone; returns the bytes freed.
+
+    Each folder belongs to one task, clip and clip file (editor_dir), so deleting a generation or a clip,
+    or re-rendering it, left its preview copy and every export in TEMP_DIR/editor for good.
+    """
+    import shutil
+
+    from ..editor_document import editor_dir
+
+    rows = await db.execute(text("SELECT task_id, id, filename FROM generated_clips"))
+    used = {editor_dir(config.temp_dir, *row).name for row in rows}
+    cutoff = time.time() - ORPHAN_CLIP_AGE_SECONDS
+    freed = 0
+    for folder in (Path(config.temp_dir) / "editor").glob("*"):
+        try:
+            if folder.name in used or not folder.is_dir() or folder.stat().st_mtime > cutoff:
+                continue
+            size = sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
+            shutil.rmtree(folder)  # a file Windows still has open is retried on the next run
+            freed += size
+            logger.info("Removed the clip studio files of a deleted clip (%s)", folder.name[:12])
+        except OSError as e:
+            logger.warning("Could not remove %s: %s", folder, e)
+    return freed
+
+
 class TaskService(ClipEditingMixin):
     """Service for task workflow orchestration."""
 
