@@ -459,3 +459,14 @@ test("video editor list: fits a phone, and a failed delete says why", async ({ p
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(page.getByText("The project folder is in use")).toBeVisible();
 });
+
+test("a setting LocalClip could not read says so instead of looking switched off", async ({ page }) => {
+  await page.route("**/api/tasks/billing-summary", route => route.fulfill({ json: { monetization_enabled: false } }));
+  await page.route("**/api/preferences", route => route.fulfill({ json: { fontFamily: "TikTokSans-Regular", fontSize: 24, fontColor: "#FFFFFF", notifyOnCompletion: true } }));
+  await page.route("**/api/auto-blur", route => route.fulfill({ status: 502, body: "Bad Gateway" }));
+  await page.route("**/api/usage-count", route => route.fulfill({ json: { enabled: true } }));
+  await page.goto("/settings");
+  await expect(page.locator("#auto-blur")).toBeDisabled();
+  await expect(page.getByRole("alert").filter({ hasText: "Could not read this setting" })).toHaveCount(1);
+  await expect(page.locator("#usage-count")).toBeChecked();
+});

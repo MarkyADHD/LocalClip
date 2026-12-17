@@ -6,14 +6,15 @@ import { toast } from "sonner";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 
-/** An on/off setting kept by the backend at `/api/<name>` ({enabled}); undefined while loading. */
+/** An on/off setting kept by the backend at `/api/<name>` ({enabled}); undefined while loading, null if it could not be read. */
 function useSetting(name: string) {
-  const [enabled, setEnabled] = useState<boolean | undefined>(undefined);
+  const [enabled, setEnabled] = useState<boolean | null | undefined>(undefined);
   useEffect(() => {
+    // A setting that could not be read must not look switched off (Auto-blur is on unless turned off).
     fetch(`/api/${name}`, { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
-      .then((data) => data && setEnabled(data.enabled))
-      .catch(() => {});
+      .then((data) => setEnabled(typeof data?.enabled === "boolean" ? data.enabled : null))
+      .catch(() => setEnabled(null));
   }, [name]);
   const choose = (next: boolean) => {
     setEnabled(next);
@@ -32,8 +33,9 @@ function SettingSwitch({ name, label, hint }: { name: string; label: string; hin
       <div>
         <Label htmlFor={name} className="text-sm">{label}</Label>
         <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
+        {enabled === null && <p role="alert" className="mt-1 text-xs text-destructive">Could not read this setting. Is LocalClip still running? Reload the page to try again.</p>}
       </div>
-      <Switch id={name} checked={enabled === true} disabled={enabled === undefined} onCheckedChange={choose} />
+      <Switch id={name} checked={enabled === true} disabled={enabled == null} onCheckedChange={choose} />
     </div>
   );
 }
