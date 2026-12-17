@@ -41,7 +41,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         return;
       }
       const target = event.target as HTMLElement | null;
-      const typing = target?.closest("input, textarea, select, [contenteditable=true], [role=dialog]");
+      const typing = target?.closest("input, textarea, select, [contenteditable=true], [role=dialog], [role=listbox], [role=menu]");
       if (!typing && !event.metaKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === "n") {
         event.preventDefault();
         router.push("/");
