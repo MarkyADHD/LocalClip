@@ -470,3 +470,21 @@ test("a setting LocalClip could not read says so instead of looking switched off
   await expect(page.getByRole("alert").filter({ hasText: "Could not read this setting" })).toHaveCount(1);
   await expect(page.locator("#usage-count")).toBeChecked();
 });
+
+test("the library says how to recover when it cannot load, and Try again loads it", async ({ page }) => {
+  let fail = true;
+  await page.route(/\/api\/tasks\/?$/, (route) => fail ? route.fulfill({ status: 502, body: "Bad Gateway" }) : route.fulfill({ json: { tasks: [generation] } }));
+  await page.goto("/list");
+  await expect(page.getByText(/Could not load your videos.*Is LocalClip still running/)).toBeVisible();
+  fail = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { name: generation.source_title })).toBeVisible();
+});
+
+test("home does not call a library it could not load empty", async ({ page }) => {
+  await page.route("**/api/tasks/billing-summary", route => route.fulfill({ json: { monetization_enabled: false } }));
+  await page.route(/\/api\/tasks\/?$/, (route) => route.fulfill({ status: 502, body: "Bad Gateway" }));
+  await page.goto("/");
+  await expect(page.getByText(/Could not load your videos/)).toBeVisible();
+  await expect(page.getByText(/make your first batch/)).toHaveCount(0);
+});

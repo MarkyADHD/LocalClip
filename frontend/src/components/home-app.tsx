@@ -113,6 +113,7 @@ export default function HomeApp() {
   const [videoMinutes, setVideoMinutes] = useState(0);
 
   const [recent, setRecent] = useState<GenerationSummary[] | null>(null);
+  const [recentError, setRecentError] = useState<string | null>(null);
   const [billingSummary, updateBillingSummary] = useBillingSummary(Boolean(session?.user?.id));
   const [upgradeReason, setUpgradeReason] = useState<UpgradeReason | null>(null);
   const [lastUpgradeReason, setLastUpgradeReason] = useState<UpgradeReason>({ kind: "start" });
@@ -190,7 +191,7 @@ export default function HomeApp() {
     if (!session?.user?.id) return;
     fetchGenerations()
       .then((tasks) => setRecent(tasks.slice(0, 8)))
-      .catch((error) => { console.error("Failed to load recent generations:", error); setRecent([]); });
+      .catch((error) => { setRecentError(error instanceof Error ? error.message : "Could not load your videos."); setRecent([]); });
   }, [session?.user?.id]);
 
   const attachFile = (next: File | null) => {
@@ -766,7 +767,8 @@ export default function HomeApp() {
             </div>
           ) : recent.length === 0 ? (
             <div className="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-              Your clips will show up here. Paste a link above to make your first batch.
+              {/* A failed load is not an empty library: don't tell someone with 50 videos to make their first. */}
+              {recentError ?? "Your clips will show up here. Paste a link above to make your first batch."}
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">

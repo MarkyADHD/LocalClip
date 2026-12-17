@@ -15,7 +15,7 @@ export interface GenerationSummary {
 
 export async function fetchGenerations(): Promise<GenerationSummary[]> {
   const response = await fetch("/api/tasks/", { cache: "no-store" });
-  if (!response.ok) throw new Error(`Failed to fetch tasks: ${response.status}`);
+  if (!response.ok) throw new Error(`Could not load your videos (error ${response.status}). Is LocalClip still running?`);
   const data = await response.json();
   return (data.tasks || []) as GenerationSummary[];
 }
