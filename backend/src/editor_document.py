@@ -142,8 +142,9 @@ class Region(Model):
 
     x: float = Field(default=0, ge=0, le=1)
     y: float = Field(default=0.6, ge=0, le=1)
-    w: float = Field(default=0.3, ge=0.05, le=1)
-    h: float = Field(default=0.4, ge=0.05, le=1)
+    # MIN_CAM in inspector.tsx; a box dragged to it can come out a float hair under 0.05.
+    w: float = Field(default=0.3, ge=0.05 - 1e-9, le=1)
+    h: float = Field(default=0.4, ge=0.05 - 1e-9, le=1)
 
 
 class Framing(Model):

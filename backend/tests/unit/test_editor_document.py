@@ -484,3 +484,10 @@ def test_a_backslash_in_a_caption_shows_once_and_never_starts_a_tag():
     assert escape_ass_text("back\\slash").replace("\u2060", "") == "back\\slash"
     assert "\\N" not in escape_ass_text("a\\Nb") and "\\h" not in escape_ass_text("\\h")
     assert escape_ass_text("{lol}") == "\\{lol\\}"
+
+
+def test_a_facecam_box_dragged_to_its_smallest_saves():
+    """inspector.tsx moves an edge to x1 - MIN_CAM; 0.176 - (0.176 - 0.05) is 0.04999999999999999."""
+    from src.editor_document import Region
+
+    assert Region(x=0.176 - 0.05, w=0.176 - (0.176 - 0.05)).w == pytest.approx(0.05)
