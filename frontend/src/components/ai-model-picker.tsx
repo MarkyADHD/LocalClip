@@ -40,7 +40,7 @@ export function AiModelPicker() {
     setMessage(null);
     try {
       const response = await fetch("/api/ai-model", { cache: "no-store" });
-      if (!response.ok) throw new Error((await response.json()).detail || "Scan failed");
+      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail || "Scan failed");
       setChoices(await response.json());
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Scan failed");
@@ -63,7 +63,7 @@ export function AiModelPicker() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ llm, base_url: model?.base_url ?? undefined }),
       });
-      if (!response.ok) throw new Error((await response.json()).detail || "Could not save");
+      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail || "Could not save");
       const saved = await response.json();
       setChoices((prev) => (prev ? { ...prev, current: saved.current } : prev));
       setMessage("Saved. New generations use this model.");
