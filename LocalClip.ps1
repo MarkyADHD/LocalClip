@@ -14,7 +14,7 @@ $pgPort = 5433; $redisPort = 6380             # off the defaults so old Docker i
 $pgZip = "https://get.enterprisedb.com/postgresql/postgresql-16.4-1-windows-x64-binaries.zip"
 New-Item -ItemType Directory -Force $tools, $logs | Out-Null
 
-function Test-Up { try { Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 3 *> $null; $true } catch { $false } }
+function Test-Up($to = $url) { try { Invoke-WebRequest $to -UseBasicParsing -TimeoutSec 3 *> $null; $true } catch { $false } }
 function Test-Cmd($name) { [bool](Get-Command $name -ErrorAction SilentlyContinue) }
 function Update-Path { $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User") }
 function New-Secret { $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString("x2") }) }
@@ -31,6 +31,14 @@ function Get-Zip($from, $to) {
 }
 
 if (Test-Up) { if (-not $NoBrowser) { Start-Process $url }; exit }
+# One launcher at a time. LocalClip opened again while the first start is still going (it takes minutes) used to run
+# Close LocalClip below and stop that start halfway. Windows lets go of the lock when this script ends, however it ends.
+function Get-Lock { try { [IO.File]::Open((Join-Path $state "launcher.lock"), "OpenOrCreate", "ReadWrite", "None") } catch { $null } }
+if (-not ($lock = Get-Lock)) {
+    Write-Host "LocalClip is already starting. Waiting for it..."
+    while (-not ($lock = Get-Lock)) { Start-Sleep 2 }
+    if (Test-Up) { if (-not $NoBrowser) { Start-Process $url }; exit }
+}
 & (Join-Path $root "Close LocalClip.ps1")   # clear out anything left half-running
 
 # Keep the last 5 runs' logs in logs\old\<time> so "Report a problem" can show what went wrong before this start.
@@ -169,7 +177,16 @@ Set-Content $pidFile ($started | ForEach-Object { $_.Id })
 
 Write-Host "Waiting for $url ..."
 $deadline = (Get-Date).AddMinutes(3)
-while (-not (Test-Up)) {
+$parts = @(@("Redis", "redis.err.log"), @("the backend", "backend.err.log"), @("the worker", "worker.err.log"), @("the web app", "web.err.log"))
+# The web app comes up even when the backend can't, so wait for both.
+while (-not ((Test-Up) -and (Test-Up "http://127.0.0.1:8000/health"))) {
+    # A part that quits while starting won't come back (usually another program has its port): say which, now.
+    for ($i = 0; $i -lt $started.Count; $i++) {
+        if ($started[$i].HasExited) {
+            $log = Join-Path $logs $parts[$i][1]
+            throw "LocalClip's $($parts[$i][0]) stopped while starting. Is another program using its port? End of $log`n$((Get-Content $log -Tail 15) -join "`n")"
+        }
+    }
     if ((Get-Date) -gt $deadline) { throw "LocalClip didn't come up. Logs are in $logs" }
     Start-Sleep 2
 }
