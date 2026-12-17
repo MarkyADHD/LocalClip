@@ -172,6 +172,20 @@ export default function HomeApp() {
       .catch((error) => console.error("Failed to load caption templates:", error));
   }, []);
 
+  // Settings > Caption defaults. A value still at the built-in default leaves the caption template's own look.
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    fetch("/api/preferences")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((saved) => {
+        if (!saved) return;
+        if (saved.fontFamily && saved.fontFamily !== "TikTokSans-Regular") setFontFamily(saved.fontFamily);
+        if (saved.fontSize && saved.fontSize !== 24) setFontSize(saved.fontSize);
+        if (saved.fontColor && saved.fontColor.toUpperCase() !== "#FFFFFF") setFontColor(saved.fontColor);
+      })
+      .catch(() => {});
+  }, [session?.user?.id]);
+
   useEffect(() => {
     if (!session?.user?.id) return;
     fetchGenerations()

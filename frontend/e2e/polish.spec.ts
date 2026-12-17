@@ -315,6 +315,27 @@ test("the clip request box goes with a new generation and with Find more clips",
   await expect.poll(() => sent[1]?.clip_request).toBe("rage moments");
 });
 
+test("Settings caption defaults go with a new generation", async ({ page }) => {
+  const sent: Record<string, unknown>[] = [];
+  await page.route("**/api/tasks/billing-summary", route => route.fulfill({ json: { monetization_enabled: false } }));
+  await page.route("**/api/preferences", route => route.fulfill({ json: { fontFamily: "Inter", fontSize: 40, fontColor: "#FFD700", notifyOnCompletion: true } }));
+  await page.route("**/api/tasks/create", route => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 500, json: { detail: "stop here" } }); });
+  await page.goto("/");
+  await page.getByLabel("Video link").fill("https://www.twitch.tv/videos/123");
+  await page.getByRole("button", { name: /get clips/i }).click();
+  await expect.poll(() => sent[0]?.font_options).toEqual({ font_family: "Inter", font_size: 40, font_color: "#FFD700" });
+});
+
+test("Report this problem on a failed video opens Settings at Help", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.route("**/api/tasks/billing-summary", route => route.fulfill({ json: { monetization_enabled: false } }));
+  await page.route("**/api/preferences", route => route.fulfill({ json: { fontFamily: "TikTokSans-Regular", fontSize: 24, fontColor: "#FFFFFF", notifyOnCompletion: true } }));
+  await page.route("**/api/tasks/one", route => route.fulfill({ json: { ...generation, status: "error", progress_message: "Download failed" } }));
+  await page.goto("/tasks/one");
+  await page.getByRole("link", { name: "Report this problem" }).click();
+  await expect(page.getByRole("button", { name: /report a problem/i })).toBeInViewport();
+});
+
 test("a clip from a Twitch VOD can be clipped on Twitch, logging in first", async ({ page }) => {
   await page.route("**/api/tasks/one", (route) => route.fulfill({ json: { ...generation, source_type: "twitch", source_url: "https://www.twitch.tv/videos/42" } }));
   await page.route("**/api/tasks/one/clips", (route) => route.fulfill({ json: { clips: [{ ...clip, hook_title: "He did NOT see that coming" }] } }));
