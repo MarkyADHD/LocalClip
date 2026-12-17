@@ -142,7 +142,7 @@ def test_text_rows_match_the_preview_with_a_trailing_enter(tmp_path):
         write_chunk_ass(tmp_path / "x.ass", document, [], 0, 2)
         return re.findall(r"\\pos\(([\d.]+),([\d.]+)\)", (tmp_path / "x.ass").read_text())
 
-    assert positions("Hello\n") == positions("Hello\nworld")[:1]  # same place, and no empty box for the blank row
+    assert positions("Hello\n") == positions("Hello\nworld")[:2]  # same place (box + text), and no empty box for the blank row
 
 
 @needs_ffmpeg
