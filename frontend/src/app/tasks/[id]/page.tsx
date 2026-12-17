@@ -661,7 +661,7 @@ export default function TaskPage() {
             {task.status === "completed" && task.long_form == null && (
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button size="sm" variant="outline" disabled={pendingAction !== null}>
+                  <Button size="sm" variant="outline" disabled={pendingAction !== null} aria-label="Find more clips">
                     <RotateCcw className="size-4" /><span className="hidden sm:inline">Find more clips</span>
                   </Button>
                 </PopoverTrigger>
@@ -688,7 +688,7 @@ export default function TaskPage() {
             )}
             {task.status === "completed" && clips.length > 0 && (
               <>
-                <Button size="sm" variant="outline" onClick={() => setSettingsSheetOpen(true)}>
+                <Button size="sm" variant="outline" onClick={() => setSettingsSheetOpen(true)} aria-label="Restyle">
                   <Settings2 className="size-4" /><span className="hidden sm:inline">Restyle</span>
                 </Button>
                 <Button size="sm" asChild className="bg-brand text-brand-foreground hover:bg-brand/90">
@@ -699,7 +699,7 @@ export default function TaskPage() {
             {task.status === "completed" && !!task.source_bytes && (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button size="sm" variant="outline" disabled={pendingAction !== null} onClick={() => setShowDeleteSourceDialog(true)}>
+                  <Button size="sm" variant="outline" disabled={pendingAction !== null} onClick={() => setShowDeleteSourceDialog(true)} aria-label={`Delete full video, ${formatGb(task.source_bytes)}`}>
                     <HardDrive className="size-4" /><span className="hidden sm:inline">Delete full video</span><span className="tabular-nums text-muted-foreground">{formatGb(task.source_bytes)}</span>
                   </Button>
                 </TooltipTrigger>

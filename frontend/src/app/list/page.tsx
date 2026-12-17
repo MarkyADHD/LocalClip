@@ -339,7 +339,7 @@ export default function ListPage() {
             <Kbd className="absolute right-2 top-1/2 -translate-y-1/2">/</Kbd>
           </div>
           <Button asChild size="sm" className="h-9 rounded-lg">
-            <Link href="/"><Plus className="size-4" /><span className="hidden sm:inline">New</span></Link>
+            <Link href="/" aria-label="New clips"><Plus className="size-4" /><span className="hidden sm:inline">New</span></Link>
           </Button>
         </div>
       </div>
@@ -458,6 +458,7 @@ export default function ListPage() {
                     variant="ghost"
                     size="sm"
                     onClick={() => void handleCancelSelected()}
+                    aria-label={`Cancel ${cancelableCount} active`}
                     disabled={cancelableCount === 0 || activeBatchAction !== null}
                     className="text-stone-300 hover:text-white hover:bg-stone-800 disabled:text-stone-600 disabled:hover:bg-transparent"
                   >
@@ -483,6 +484,7 @@ export default function ListPage() {
                     variant="ghost"
                     size="sm"
                     onClick={() => void handleResumeSelected()}
+                    aria-label={`Resume ${resumableCount}`}
                     disabled={resumableCount === 0 || activeBatchAction !== null}
                     className="text-stone-300 hover:text-white hover:bg-stone-800 disabled:text-stone-600 disabled:hover:bg-transparent"
                   >
@@ -510,6 +512,7 @@ export default function ListPage() {
                     variant="ghost"
                     size="sm"
                     onClick={() => setShowDeleteDialog(true)}
+                    aria-label={`Delete ${selectedCount}`}
                     disabled={selectedCount === 0 || activeBatchAction !== null}
                     className="text-red-400 hover:text-red-300 hover:bg-red-950/50 disabled:text-stone-600 disabled:hover:bg-transparent"
                   >

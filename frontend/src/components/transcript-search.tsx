@@ -56,7 +56,7 @@ export function TranscriptSearch({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm" variant="outline" disabled={disabled}>
+        <Button size="sm" variant="outline" disabled={disabled} aria-label="Search the stream">
           <Search className="size-4" /><span className="hidden sm:inline">Search the stream</span>
         </Button>
       </DialogTrigger>
