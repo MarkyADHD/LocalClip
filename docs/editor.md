@@ -80,7 +80,9 @@ Export all clips queues saved drafts sequentially, preparing uncached source med
 
 The preview draws on a canvas, the export uses FFmpeg/libass. Both consume the same
 cut, word, style, layout, audio, and effects document, and caption sizes are matched
-per font. Line wrapping, blur and color filtering can differ slightly between them.
+per font. The export wraps caption lines, spaces them and draws the text box exactly as the
+preview does (`wrap_words`, one ASS event per line) and applies the CSS colour filters with the same
+matrices (`effects_filter`). Emoji are the exception: libass draws them in one colour.
 
 ## Persistence and operation
 
