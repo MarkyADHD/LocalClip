@@ -106,6 +106,11 @@ export default function SettingsPage() {
     loadPreferences();
   }, [session?.user?.id]);
 
+  // A link like /settings#help lands before the sections exist (they wait for the preferences): scroll once they do.
+  useEffect(() => {
+    if (!isFetching && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
+  }, [isFetching]);
+
   const handleSavePreferences = async () => {
     setIsLoading(true);
     setError(null);
