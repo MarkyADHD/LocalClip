@@ -30,7 +30,9 @@ EXPORT_ROOT = Path.home() / "Videos" / "LocalClip"  # ponytail: fixed place, a s
 def safe_name(text: str, fallback: str) -> str:
     """A file or folder name Windows accepts."""
     cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", text or "")
-    return " ".join(cleaned.split())[:80].rstrip(". ") or fallback
+    name = " ".join(cleaned.split())[:80].rstrip(". ") or fallback
+    # Windows can't make a folder called CON, NUL, COM1... (a stream titled "Con" failed every export).
+    return f"_{name}" if re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?", name) else name
 
 
 def export_folder(task: dict) -> Path:
@@ -132,6 +134,9 @@ async def export_clip_to_folder(task_id: str, clip_id: str, request: Request, pr
         await run_in_thread(shutil.copyfile, source, target)
     except OSError as exc:  # Windows: the old copy is open in a player or mid-upload
         raise HTTPException(status_code=409, detail=f"Could not write {target.name}: {exc.strerror or exc}")
+    finally:
+        if preset != "original":  # a one-off render in TEMP_DIR/exports
+            source.unlink(missing_ok=True)
     remember("kept", clip)
     return {"folder": str(target.parent), "path": str(target)}
 

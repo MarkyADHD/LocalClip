@@ -9,6 +9,7 @@ import logging
 from pathlib import Path
 import json
 import tempfile
+import uuid
 
 import redis.asyncio as redis
 
@@ -583,7 +584,8 @@ class ClipEditingMixin:
         await self.db.close()  # don't hold a connection through the render
         output_dir = Path(self.config.temp_dir) / "exports"
         output_dir.mkdir(parents=True, exist_ok=True)
-        output_path = output_dir / f"{Path(clip['filename']).stem}_raw.mp4"
+        # Its own name each time: two downloads of the same clip must not overwrite the file the other is sending.
+        output_path = output_dir / f"{Path(clip['filename']).stem}_raw_{uuid.uuid4().hex[:8]}.mp4"
         try:
             rendered = await run_in_thread(
                 create_optimized_clip, source, ranges[0][0], ranges[-1][1], output_path,

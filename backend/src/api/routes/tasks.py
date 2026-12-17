@@ -5,6 +5,7 @@ Task API routes using refactored architecture.
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from sse_starlette.sse import EventSourceResponse
@@ -1071,6 +1072,11 @@ async def apply_task_settings(
         )
 
 
+def _delete_after(path: Path) -> BackgroundTask:
+    """An export is a one-off copy in TEMP_DIR/exports: gone once sent, so they don't pile up there."""
+    return BackgroundTask(path.unlink, missing_ok=True)
+
+
 @router.get("/{task_id}/clips/{clip_id}/export")
 async def export_clip(
     task_id: str,
@@ -1089,7 +1095,8 @@ async def export_clip(
             if not clip or clip.get("task_id") != task_id:
                 raise HTTPException(status_code=404, detail="Clip not found")
             output_path = await task_service.render_raw_clip(task_id, clip)
-            return FileResponse(path=str(output_path), media_type="video/mp4", filename=output_path.name)
+            return FileResponse(path=str(output_path), media_type="video/mp4",
+                                filename=f"{Path(clip['filename']).stem}_raw.mp4", background=_delete_after(output_path))
         if preset_name not in EXPORT_PRESETS:
             raise HTTPException(
                 status_code=400,
@@ -1119,7 +1126,8 @@ async def export_clip(
 
         download_name = f"{Path(clip['filename']).stem}_{preset_name}.mp4"
         return FileResponse(
-            path=str(output_path), media_type="video/mp4", filename=download_name
+            path=str(output_path), media_type="video/mp4", filename=download_name,
+            background=_delete_after(output_path),
         )
     except HTTPException:
         raise
