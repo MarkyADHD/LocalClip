@@ -458,3 +458,20 @@ def test_a_segment_trimmed_to_one_frame_saves():
     from src.editor_document import Segment
 
     assert Segment(id="a", start=0.103 - 0.04, end=0.103).length == pytest.approx(0.04)
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg is required")
+def test_effects_match_the_css_filter_of_the_preview(tmp_path):
+    """Pixels from Chromium's canvas with filter "brightness(130%) contrast(70%) saturate(180%) hue-rotate(60deg)"."""
+    from src.editor_document import Effects, effects_filter
+
+    fx = effects_filter(Effects(brightness=130, contrast=70, saturation=180, hue=60), 1080)
+    # Pure red, yellow, white and mid grey in; what the canvas drew out.
+    colours = {(255, 0, 0): (112, 65, 0), (255, 255, 0): (36, 255, 91), (255, 255, 255): (216, 216, 216), (128, 128, 128): (154, 154, 154)}
+    for (r, g, b), want in colours.items():
+        out = subprocess.run(
+            ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color=c=0x{r:02x}{g:02x}{b:02x}:s=2x2",
+             "-vf", f"format=rgb24,{fx},format=rgb24", "-frames:v", "1", "-f", "rawvideo", "-"],
+            capture_output=True, check=True,
+        ).stdout
+        assert all(abs(x - y) <= 3 for x, y in zip(out[:3], want)), ((r, g, b), tuple(out[:3]), want)

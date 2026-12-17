@@ -675,6 +675,31 @@ def run_render(
         log_path.unlink(missing_ok=True)
 
 
+def effects_filter(fx: Effects, width: int) -> str:
+    """The preview's CSS filter (brightness, contrast, saturate, blur, hue-rotate in drawLayout) in ffmpeg,
+    with the Filter Effects spec's matrices and the same clamping after each step."""
+    import math
+
+    b, c = fx.brightness / 100, fx.contrast / 100
+    level = f"clip(clip(val*{b},0,255)*{c}+{128 * (1 - c)},0,255)"
+    s, cos, sin = fx.saturation / 100, math.cos(math.radians(fx.hue)), math.sin(math.radians(fx.hue))
+    saturate = [
+        [0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s],
+        [0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s],
+        [0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s],
+    ]
+    hue = [
+        [0.213 + cos * 0.787 - sin * 0.213, 0.715 - cos * 0.715 - sin * 0.715, 0.072 - cos * 0.072 + sin * 0.928],
+        [0.213 - cos * 0.213 + sin * 0.143, 0.715 + cos * 0.285 + sin * 0.140, 0.072 - cos * 0.072 - sin * 0.283],
+        [0.213 - cos * 0.213 - sin * 0.787, 0.715 - cos * 0.715 + sin * 0.715, 0.072 + cos * 0.928 + sin * 0.072],
+    ]
+    mixer = lambda m: "colorchannelmixer=" + ":".join(  # noqa: E731
+        f"{a}{o}={m[i][j]:.5f}" for i, a in enumerate("rgb") for j, o in enumerate("rgb")
+    )
+    chain = f"lutrgb=r='{level}':g='{level}':b='{level}',{mixer(saturate)},{mixer(hue)}"
+    return chain + (f",gblur=sigma={fx.blur * width / 1080}" if fx.blur else "")
+
+
 # ponytail: ffmpeg's motion interpolation is slow and can smear fast action; RIFE if it shows.
 SLOWMO_MODE = os.getenv("SLOWMO_MODE", "mci")  # "blend" is quicker and softer
 
@@ -702,13 +727,7 @@ def render_document(
     sw, sh = _ffprobe_size(source)
     fps = json.loads((directory / "asset.json").read_text())["fps"] if (directory / "asset.json").exists() else 30
     width, height = output_size(document, sw, sh)
-    fx = document.effects
-    # CSS brightness/contrast use RGB multiplication followed by a midpoint shift.
-    gain = fx.brightness / 100 * fx.contrast / 100
-    offset = 128 * (1 - fx.contrast / 100)
-    effects = f"lutrgb=r='clip(val*{gain}+{offset},0,255)':g='clip(val*{gain}+{offset},0,255)':b='clip(val*{gain}+{offset},0,255)',hue=h={fx.hue}:s={fx.saturation / 100}"
-    if fx.blur:
-        effects += f",gblur=sigma={fx.blur * width / 1080}"
+    effects = effects_filter(document.effects, width)
     probe = subprocess.run(
         [
             "ffprobe",
