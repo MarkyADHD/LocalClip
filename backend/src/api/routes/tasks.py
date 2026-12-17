@@ -1160,12 +1160,15 @@ async def cancel_task(
         finally:
             await redis_client.aclose()
 
+        # A cancelled "Find more" / picked-range search goes back to the finished generation it searched:
+        # "cancelled" would offer Resume, which runs the whole generation again and replaces every clip.
+        searching = bool((await _load_task_source_metadata(task_id, db=db)).get("find_more"))
         await task_service.task_repo.update_task_status(
             db,
             task_id,
-            "cancelled",
-            progress=0,
-            progress_message="Cancelled by user",
+            "completed" if searching else "cancelled",
+            progress=100 if searching else 0,
+            progress_message="Search cancelled" if searching else "Cancelled by user",
             expected_statuses=["queued", "processing"],
         )
 
