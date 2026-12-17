@@ -97,6 +97,7 @@ async def process_video_task(
                 clip_ready_callback=clip_ready_callback,
                 cleanup_settings=cleanup_settings,
                 find_more=find_more,
+                job_id=ctx.get("job_id"),
             )
 
             logger.info(f"Task {task_id} completed successfully")
