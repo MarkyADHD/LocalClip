@@ -287,6 +287,11 @@ def ffmpeg_escape_filter_path(path: Path) -> str:
     return ffmpeg_escape_filter_value(str(path))
 
 
+def concat_list(paths) -> str:
+    """An ffmpeg concat demuxer list. A ' in the path (a Windows user called O'Brien) must be escaped or the list breaks."""
+    return "".join("file '{}'\n".format(Path(p).as_posix().replace("'", "'\\''")) for p in paths)
+
+
 def build_final_video_encode_args(
     crf: int = FINAL_VIDEO_CRF,
     preset: str = FINAL_VIDEO_PRESET,

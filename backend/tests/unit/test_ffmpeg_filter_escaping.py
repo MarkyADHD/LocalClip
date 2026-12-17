@@ -69,3 +69,20 @@ def test_ffmpeg_opens_subtitles_from_awkward_directory(tmp_path):
     )
 
     assert result.returncode == 0, result.stderr
+
+
+def test_concat_list_survives_an_apostrophe_in_the_path(tmp_path):
+    """A Windows user called O'Brien: every project export's final join failed."""
+    import subprocess
+
+    from src.media.ffmpeg import concat_list
+
+    folder = tmp_path / "O'Brien" / "exports"
+    folder.mkdir(parents=True)
+    parts = [folder / "a.flac", folder / "b.flac"]
+    for part in parts:
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine", "-t", "1", str(part)], check=True)
+    listing = folder / "list.txt"
+    listing.write_text(concat_list(parts), encoding="utf-8")
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(listing), str(folder / "out.flac")],
+                   check=True)

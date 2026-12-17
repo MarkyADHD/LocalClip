@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...config import get_config
 from ...database import get_db
+from ...media.ffmpeg import concat_list
 from ...editor_document import RevisionConflict, atomic_json, editor_lock
 from ...project_ai import ask, read_proposals, remove_proposal
 from ...project_document import (
@@ -326,7 +327,7 @@ async def music_free_preview(
         pieces = [folder / f"{k}.flac" for k in range(first, last + 1)]
         listing = folder / f".preview-{first}-{last}-{uuid.uuid4().hex}.txt"
         partial = target.with_name(f".{uuid.uuid4().hex}.m4a")
-        listing.write_text("".join(f"file '{p.as_posix()}'\n" for p in pieces), encoding="utf-8")
+        listing.write_text(concat_list(pieces), encoding="utf-8")
         try:
             await run_in_thread(
                 subprocess.run,

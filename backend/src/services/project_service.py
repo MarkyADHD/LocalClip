@@ -347,7 +347,7 @@ async def remove_music(ctx, project_id: str, needs: dict[str, list[int]]):
 
 def render_project(directory: Path, job_id: str) -> None:
     from ..clip_editor import _escape_filter_path
-    from ..media.ffmpeg import cpu_encode_fallback
+    from ..media.ffmpeg import concat_list, cpu_encode_fallback
     from ..video_utils import ass_fonts_dir
 
     exports = directory / "exports"
@@ -415,7 +415,7 @@ def render_project(directory: Path, job_id: str) -> None:
     with ThreadPoolExecutor(max_workers=2) as pool:
         files = list(pool.map(render, range(len(bounds))))
     listing = exports / f"list-{job_id}.txt"
-    listing.write_text("".join(f"file '{f.as_posix()}'\n" for f in files), encoding="utf-8")
+    listing.write_text(concat_list(files), encoding="utf-8")
     output = exports / f"{job_id}.mp4"
     try:
         run_ffmpeg(
