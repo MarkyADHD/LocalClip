@@ -1,5 +1,7 @@
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+
 from src.clip_source_map import load_clip_source_ranges, save_clip_source_ranges
 from src.config import Config
 from src.services import clip_service
@@ -39,6 +41,13 @@ async def test_extend_widens_the_outer_ranges_within_the_source(isolated_clip_ed
     args = service.clip_repo.update_clip.await_args.args
     assert args[4:7] == ("00:00", "01:10", 65.0)
     assert load_clip_source_ranges(tmp_path / "clips" / args[2]) == [(0.0, 40.0), (45.0, 70.0)]
+
+    # Already at the start: say so instead of re-rendering the same clip for a minute.
+    save_clip_source_ranges(clip_path, [(0.0, 40.0)])
+    rendered.clear()
+    with pytest.raises(ValueError, match="already starts at the beginning"):
+        await service.extend_clip("task", "clip", 30, 0)
+    assert rendered == {}
 
 
 async def test_raw_download_renders_source_without_captions(isolated_clip_edits, tmp_path, monkeypatch):
