@@ -443,6 +443,11 @@ function closeGap(
   to: number,
 ): ProjectDocument {
   const locked = new Set(doc.tracks.filter((t) => t.locked).map((t) => t.id));
+  // A chapter inside the gap moves to its start when the chapter's content goes on after the gap (cutting
+  // the first words must not lose the 0:00 chapter); when another chapter starts there instead, it goes.
+  const inside = doc.chapters.filter((c) => c.time >= from && c.time < to);
+  const last = inside.reduce<Chapter | null>((a, c) => (!a || c.time >= a.time ? c : a), null);
+  const survivor = last && !doc.chapters.some((c) => c !== last && c.time >= to - EPS && c.time < to + EPS) ? last : null;
   return {
     ...doc,
     clips: doc.clips.map((c) =>
@@ -450,11 +455,15 @@ function closeGap(
         ? { ...c, start: round(Math.max(0, c.start - (to - from))) }
         : c,
     ),
-    chapters: doc.chapters
-      .filter((c) => c.time < from || c.time >= to)
-      .map((c) =>
-        c.time >= to ? { ...c, time: round(c.time - (to - from)) } : c,
-      ),
+    chapters: doc.chapters.flatMap((c) =>
+      c.time >= to
+        ? [{ ...c, time: round(c.time - (to - from)) }]
+        : c.time < from
+          ? [c]
+          : c === survivor
+            ? [{ ...c, time: round(from) }]
+            : [],
+    ),
   };
 }
 /** Opens `length` seconds of room at `at`, the reverse of closeGap. */
@@ -991,12 +1000,17 @@ export function toSrt(lines: TimedWord[][]) {
     )
     .join("\n");
 }
-/** "0:00 Intro" lines for a YouTube description. */
-export const chapterText = (chapters: Chapter[]) =>
-  [...chapters]
-    .sort((a, b) => a.time - b.time)
-    .map((c) => `${timecode(c.time)} ${c.title}`)
-    .join("\n");
+/**
+ * "0:00 Intro" lines for a YouTube description. YouTube ignores every chapter unless the first is at 0:00
+ * and each lasts 10 s or more, so the first is written as 0:00 and one too close to the one before is left out.
+ */
+export function chapterText(chapters: Chapter[]) {
+  const kept: Chapter[] = [];
+  for (const c of [...chapters].sort((a, b) => a.time - b.time))
+    if (!kept.length) kept.push({ ...c, time: 0 });
+    else if (c.time - kept[kept.length - 1].time >= 10) kept.push(c);
+  return kept.map((c) => `${timecode(c.time)} ${c.title}`).join("\n");
+}
 export function timecode(time: number, frames?: number) {
   const s = Math.max(0, time);
   const h = Math.floor(s / 3600),
