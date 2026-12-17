@@ -28,6 +28,7 @@ from .common import (
     logger,
 )
 from .ffmpeg import (
+    ffprobe_has_audio,
     run_ffmpeg_command,
     select_audio_stream_index,
 )
@@ -192,6 +193,11 @@ def _decode_audio_chunk(audio_path: Path, offset: int):
     if result.returncode != 0 and not result.stdout:
         if offset:
             return np.empty(0, np.float32)  # seeking past the end
+        if not ffprobe_has_audio(audio_path):
+            raise ValueError(
+                "This video has no sound, so there is nothing to transcribe and no way to find clips in it. "
+                "Check that the recording includes your mic and game audio."
+            )
         raise RuntimeError(f"Could not decode audio for transcription: {result.stderr.decode(errors='replace')[-500:]}")
     return np.frombuffer(result.stdout, np.float32)
 
