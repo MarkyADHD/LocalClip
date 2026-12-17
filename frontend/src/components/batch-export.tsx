@@ -59,7 +59,7 @@ export function BatchExportBar({ clips, taskId, preset, onClear }: {
     <>
       {clips.length > 0 && (
         <div role="region" aria-label="Selected clips"
-          className="fixed inset-x-0 bottom-4 z-40 mx-auto flex w-fit max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full border bg-card py-1.5 pl-4 pr-1.5 shadow-xl">
+          className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 mx-auto md:bottom-4 flex w-fit max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full border bg-card py-1.5 pl-4 pr-1.5 shadow-xl">
           <span className="text-sm font-medium tabular-nums" aria-live="polite">
             {done === null ? `${clips.length} selected` : `Exporting ${done + 1} of ${clips.length}`}
           </span>

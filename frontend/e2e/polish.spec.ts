@@ -295,6 +295,15 @@ test("ticked clips are exported to one folder with their captions ready", async 
   await expect(page.getByRole("region", { name: "Selected clips" })).toBeHidden();
 });
 
+test("on a phone the Export bar sits above the tab bar", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/tasks/one");
+  await page.getByRole("checkbox", { name: /^Select / }).check();
+  const bar = await page.getByRole("region", { name: "Selected clips" }).boundingBox();
+  const tabs = await page.getByRole("navigation", { name: "Mobile navigation" }).boundingBox();
+  expect(bar!.y + bar!.height).toBeLessThanOrEqual(tabs!.y);
+});
+
 test("the clip request box goes with a new generation and with Find more clips", async ({ page }) => {
   const sent: Record<string, unknown>[] = [];
   await page.route("**/api/tasks/billing-summary", route => route.fulfill({ json: { monetization_enabled: false } }));

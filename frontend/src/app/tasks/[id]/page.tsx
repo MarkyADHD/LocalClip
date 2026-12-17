@@ -566,7 +566,7 @@ export default function TaskPage() {
   );
 
   return (
-    <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8 md:py-8">
+    <main className={cn("mx-auto w-full max-w-7xl px-4 py-6 sm:px-8 md:py-8", selectedClips.length > 0 && "pb-24 md:pb-24")}>
       <Link href="/list" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-3.5" />Library
       </Link>
