@@ -93,6 +93,9 @@ def download_stream_video(url: str) -> Path:
         merge_output_format="mp4",
         # Twitch serves fMP4 HLS that yt-dlp's native HLS downloader rejects; ffmpeg handles it.
         external_downloader={"m3u8": "ffmpeg"},
+        # ffmpeg skips a segment that fails once (a CDN hiccup) and still exits 0, so the VOD was kept with
+        # seconds missing. Retrying the segment fixes the usual brief failure.
+        external_downloader_args={"ffmpeg_i": ["-seg_max_retry", "10"]},
     )) as ydl:
         ydl.download([url])
     if not target.exists():

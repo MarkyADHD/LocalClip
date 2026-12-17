@@ -324,3 +324,51 @@ def test_a_twitch_clip_is_found_in_the_vod_by_its_sound(monkeypatch, tmp_path):
     silence = np.zeros(rate * 300, np.float32)
     save(silence, tmp_path / "other.wav")  # a VOD without that sound: keep what Twitch said
     assert twitch.align_vod_clip(tmp_path / "other.wav", clip) == 180.0
+
+
+def test_stream_download_retries_a_failed_hls_segment(monkeypatch, tmp_path):
+    """A segment that fails once must be fetched again, not skipped (ffmpeg's default, exit code 0)."""
+    import http.server
+    import shutil
+    import subprocess
+    import threading
+    from types import SimpleNamespace
+
+    import pytest
+
+    from src import twitch
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("needs ffmpeg")
+    hls = tmp_path / "hls"
+    hls.mkdir()
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=10", "-t", "6", "-g", "10",
+                    "-c:v", "libx264", "-f", "hls", "-hls_time", "1", "-hls_playlist_type", "vod",
+                    str(hls / "v.m3u8")], check=True)
+    failed = []
+
+    class Flaky(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=str(hls), **kwargs)
+
+        def do_GET(self):
+            if self.path.endswith("v2.ts") and not failed:
+                failed.append(self.path)
+                return self.send_error(503)
+            super().do_GET()
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Flaky)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(twitch, "get_config", lambda: SimpleNamespace(temp_dir=str(tmp_path)))
+    monkeypatch.setattr(twitch, "get_stream_source", lambda url: ("twitch", "42"))
+    try:
+        path = twitch.download_stream_video(f"http://127.0.0.1:{server.server_address[1]}/v.m3u8")
+    finally:
+        server.shutdown()
+    packets = subprocess.run(
+        ["ffprobe", "-v", "error", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0",
+         str(path)], capture_output=True, text=True, check=True).stdout
+    assert failed and int(packets) == 60, packets
