@@ -2,6 +2,10 @@
 import { useState } from "react";
 import { AudioLines, FolderOpen, Image as ImageIcon, Loader2, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { editorRequest } from "@/components/editor/use-editor";
@@ -18,6 +22,9 @@ export function MediaBin({ project, playhead }: { project: Project; playhead: ()
   const [over, setOver] = useState(false);
   // The Windows picker only exists in the desktop install; elsewhere the path box does the job.
   const [picker, setPicker] = useState(true);
+  // A file used on the timeline is only removed after asking: its clips go too, and that cannot be undone.
+  const [toRemove, setToRemove] = useState<Asset | null>(null);
+  const usedBy = (asset: Asset) => doc?.clips.filter((c) => c.asset === asset.id).length ?? 0;
 
   const run = async (work: () => Promise<unknown>) => {
     setBusy(true);
@@ -174,7 +181,7 @@ export function MediaBin({ project, playhead }: { project: Project; playhead: ()
                 variant="ghost"
                 aria-label={`Remove ${asset.name}`}
                 className="size-6 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                onClick={() => remove(asset)}
+                onClick={() => (usedBy(asset) ? setToRemove(asset) : remove(asset))}
               >
                 <Trash2 />
               </Button>
@@ -182,6 +189,26 @@ export function MediaBin({ project, playhead }: { project: Project; playhead: ()
           );
         })}
       </ul>
+      <AlertDialog open={toRemove !== null} onOpenChange={(open) => { if (!open) setToRemove(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {toRemove?.name} from the project?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {toRemove && usedBy(toRemove)} clip{toRemove && usedBy(toRemove) === 1 ? "" : "s"} on the timeline use it and
+              are removed too. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-white hover:bg-destructive/90"
+              onClick={() => { if (toRemove) void remove(toRemove); }}
+            >
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
