@@ -15,6 +15,7 @@ import httpx
 import numpy as np
 
 from .config import get_config
+from .utils.async_helpers import raise_if_cancelled
 from .media.timeline import spike_spans
 
 logger = logging.getLogger(__name__)
@@ -118,6 +119,7 @@ def fetch_chat(video_id: str, duration: float) -> List[Tuple[float, str]]:
         pass
     out, seen, at = [], set(), 0.0
     while at <= duration:
+        raise_if_cancelled()
         query = (
             f'query{{video(id:"{video_id}"){{comments(contentOffsetSeconds:{int(at)})'
             "{edges{node{id contentOffsetSeconds message{fragments{text}}}}}}}"

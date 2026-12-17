@@ -12,6 +12,7 @@ import {
   SPEAKER_COLORS,
   speakerCount,
   splitSegment,
+  trimSegment,
   wordColor,
   moveWord,
 } from "./document";
@@ -24,6 +25,14 @@ describe("non-destructive edits", () => {
     expect(editDuration(next)).toBeCloseTo(3);
     expect(draft.segments).toHaveLength(1);
     expect(splitSegment(draft, 0, 0.01)).toBe(draft);
+  });
+  it("a trimmed edge stops a frame short of the other one and never pushes it", () => {
+    const s = { id: "s", start: 1, end: 2 };
+    // Left handle dragged (or In typed) past the end; Out cleared to 0 while typing.
+    expect(trimSegment(s, 2.5, 2, 3)).toEqual({ id: "s", start: 1.96, end: 2 });
+    expect(trimSegment(s, 1, 0, 3)).toEqual({ id: "s", start: 1, end: 1.04 });
+    expect(trimSegment(s, -1, 2, 3)).toEqual({ id: "s", start: 0, end: 2 });
+    expect(trimSegment(s, 1, 9, 3)).toEqual({ id: "s", start: 1, end: 3 });
   });
   it("maps captions through reordered and duplicated cuts", () => {
     const doc = {

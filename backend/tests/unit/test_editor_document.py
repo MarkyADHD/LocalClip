@@ -445,6 +445,7 @@ def test_captions_wrap_and_space_lines_like_the_preview(tmp_path):
     write_ass(tmp_path / "c.ass", doc, 1080, 1920)
     lines = (tmp_path / "c.ass").read_text().splitlines()
     assert "WrapStyle: 2" in lines  # libass must not wrap again
+    assert "Kerning: yes" in lines  # libass leaves kerning off unless asked; the canvas kerns
     text = [line.split("}", 1)[1] for line in lines if line.startswith("Dialogue: 1")]
     assert [t.replace("{\\c&H00FFFFFF&}", "") for t in text] == ["SUPERCALIFRAGILISTIC", "EXPIALIDOCIOUS WOW", "CHAT"]
     ys = [float(line.split("\\pos(540.00,")[1].split(")")[0]) for line in lines if line.startswith("Dialogue: 1")]

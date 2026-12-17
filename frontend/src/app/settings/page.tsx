@@ -230,7 +230,7 @@ export default function SettingsPage() {
                       style={{ backgroundColor: color }}
                     />
                   ))}
-                  <label className="relative size-8 cursor-pointer overflow-hidden rounded-full border-2 border-dashed border-border" title="Custom color">
+                  <label className="relative size-8 cursor-pointer overflow-hidden rounded-full border-2 border-dashed border-border has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring" title="Custom color">
                     <input type="color" value={fontColor} onChange={(e) => setFontColor(e.target.value)} disabled={isLoading} className="absolute inset-0 cursor-pointer opacity-0" aria-label="Custom caption color" />
                     <span className="absolute inset-1 rounded-full bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]" />
                   </label>

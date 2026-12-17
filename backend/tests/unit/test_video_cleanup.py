@@ -227,6 +227,19 @@ def test_build_keep_ranges_from_source_ranges_recomputes_each_range(monkeypatch)
     assert keep_ranges == [(10.1, 10.9), (13.1, 14.9)]
 
 
+def test_each_part_of_a_cut_down_moment_finishes_its_last_word(monkeypatch):
+    # "clip that" ends at 20.8 s but the part says 00:20 (whole seconds).
+    words = [{"text": w, "start": int(s * 1000), "end": int(e * 1000)} for w, s, e in [
+        ("clip", 19.9, 20.4), ("that.", 20.4, 20.8), ("we", 70.2, 70.5), ("made", 70.5, 70.8), ("it.", 70.8, 71.0),
+    ]]
+    monkeypatch.setattr("src.media.timeline.load_cached_transcript_data", lambda _path: {"words": words})
+    keep_ranges = build_keep_ranges_from_source_ranges(Path("/tmp/demo.mp4"), [(13.0, 20.0), (70.0, 71.0)], {})
+    assert keep_ranges[0][1] == pytest.approx(20.8 + 0.35)
+    assert keep_ranges[1] == (70.0, 71.0)  # the last part is the caller's to extend
+    teaser = build_keep_ranges_from_source_ranges(Path("/tmp/demo.mp4"), [(70.0, 71.0), (13.0, 20.0)], {})
+    assert teaser == [(70.0, 71.0), (13.0, 20.0)]
+
+
 @pytest.mark.asyncio
 async def test_create_single_clip_keeps_timing_fields_consistent(monkeypatch, tmp_path):
     async def fake_run_in_thread(_fn, *_args, **_kwargs):

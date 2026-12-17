@@ -58,3 +58,19 @@ wdth=100, opsz=36, slnt=0` with fontTools `varLib.instancer`, renamed to family
 "TikTok Sans" / style "Bold". libass renders a variable font's default instance,
 so captions need the static file to get real bold TikTok Sans.
 Source: https://fonts.google.com/specimen/TikTok+Sans (OFL).
+
+## Regular instances of variable fonts
+
+libass draws a variable font's default instance, which for these files is lighter than
+Regular, while the browser (editor preview, font picker) draws weight 400. So these are
+static instances pinned at `wght=400` (other axes at their default) with fontTools
+`varLib.instancer`, file names unchanged:
+
+- `TikTokSans-Regular.ttf` (was Light/300; family renamed "TikTok Sans Regular" so libass
+  never picks it for "TikTok Sans", the Bold file's family)
+- `Montserrat-Variable-wght.ttf`, `LeagueSpartan.ttf` (were Thin/100)
+- `NunitoSans.ttf` (was ExtraLight/200, opsz 12), `Rubik.ttf` (was Light/300)
+
+`Raleway-Variable-wght.ttf` is still the variable file (Thin/100 in exports): its licence
+reserves the name "Raleway" for unmodified files, so replace it with Google Fonts' own
+static `Raleway-Regular.ttf` rather than an instance made here.

@@ -535,8 +535,14 @@ class ClipEditingMixin:
         await commit_unless_editing(self.db)
         try:
             source_duration = await run_in_thread(ffprobe_duration, source)
+            first, last = ranges[0][0], ranges[-1][1]
             ranges[0] = (max(0.0, ranges[0][0] - before), ranges[0][1])
             ranges[-1] = (ranges[-1][0], min(source_duration, ranges[-1][1] + after))
+            if ranges[0][0] > first - 0.1 and ranges[-1][1] < last + 0.1:  # a re-render would change nothing
+                raise ValueError(
+                    "This clip already starts at the beginning of the video." if before
+                    else "This clip already ends at the end of the video."
+                )
             output_dir = Path(self.config.temp_dir) / "clips"
             output_dir.mkdir(parents=True, exist_ok=True)
             output_path = output_dir / _safe_name("extended")

@@ -16,6 +16,8 @@ def test_join_cut_ranges_undoes_pause_cuts_but_keeps_the_hook_teaser():
     # Teaser 58-60, then the body 40-60 with pauses cut at 45-47 and 52-53.
     ranges = [(58.0, 60.0), (40.0, 45.0), (47.0, 52.0), (53.0, 60.0)]
     assert join_cut_ranges(ranges) == [(58.0, 60.0), (40.0, 60.0)]
+    # A cut-down moment: setup 13-21 and payoff 150-170 stay two parts.
+    assert join_cut_ranges([(13.0, 16.0), (18.0, 21.0), (150.0, 170.0)]) == [(13.0, 21.0), (150.0, 170.0)]
 
 
 def test_trim_source_ranges_preserves_non_contiguous_mapping():

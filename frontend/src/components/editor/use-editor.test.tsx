@@ -52,3 +52,24 @@ it("serializes overlapping saves and drains newer changes without losing a revis
   expect(result.current.status).toBe("All changes saved");
   expect(result.current.document?.volume).toBe(0.25);
 });
+
+it("saves an edit made just before the studio closes (Back link, switching page)", async () => {
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
+  const saved: number[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init: RequestInit) => {
+      if (init.method === "GET")
+        return new Response(
+          JSON.stringify({ status: "ready", basis: "clip.mp4", draft: { revision: 0, document: draft }, original: draft }),
+        );
+      saved.push(JSON.parse(init.body as string).document.volume);
+      return new Response(JSON.stringify({ revision: 1 }));
+    }),
+  );
+  const { result, unmount } = renderHook(() => useEditor("/test/editor"));
+  await waitFor(() => expect(result.current.document).not.toBeNull());
+  act(() => result.current.update((d) => ({ ...d, volume: 0.5 })));
+  unmount(); // inside the autosave delay
+  await waitFor(() => expect(saved).toEqual([0.5]));
+});

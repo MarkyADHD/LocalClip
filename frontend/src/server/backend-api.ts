@@ -1,3 +1,6 @@
+import { request as httpRequest } from "node:http";
+import { Readable } from "node:stream";
+
 import { buildBackendAuthHeaders } from "@/lib/backend-auth";
 
 export const DEFAULT_FORWARDED_HEADERS = [
@@ -33,14 +36,37 @@ export async function fetchBackend(
   } = {},
 ) {
   const { userId, extraHeaders, headers, ...rest } = init;
+  const url = buildBackendUrl(path);
+  const allHeaders = {
+    ...(userId ? buildBackendAuthHeaders(userId) : {}),
+    ...Object.fromEntries(new Headers(headers ?? {})),
+    ...Object.fromEntries(new Headers(extraHeaders ?? {})),
+  };
+  const method = (rest.method ?? "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD" && (rest.body == null || typeof rest.body === "string") && url.startsWith("http:")) {
+    return requestWithoutTimeout(url, method, allHeaders, rest.body ?? undefined, rest.signal ?? undefined);
+  }
+  return fetch(url, { ...rest, headers: allHeaders });
+}
 
-  return fetch(buildBackendUrl(path), {
-    ...rest,
-    headers: {
-      ...(userId ? buildBackendAuthHeaders(userId) : {}),
-      ...(headers ?? {}),
-      ...(extraHeaders ?? {}),
-    },
+/** fetch() gives up when the backend takes over 300 s to answer (undici's headersTimeout), while the backend
+ * carries on: applying new settings to every clip, +30s or a raw export can take longer on a slow PC. */
+function requestWithoutTimeout(
+  url: string, method: string, headers: Record<string, string>, body: string | undefined, signal: AbortSignal | undefined,
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const request = httpRequest(url, { method, headers, signal }, (response) => {
+      const responseHeaders = new Headers();
+      for (const [name, value] of Object.entries(response.headers)) {
+        if (value !== undefined) responseHeaders.set(name, Array.isArray(value) ? value.join(", ") : value);
+      }
+      const status = response.statusCode ?? 502;
+      const noBody = status === 204 || status === 304;
+      if (noBody) response.resume();
+      resolve(new Response(noBody ? null : (Readable.toWeb(response) as ReadableStream), { status, headers: responseHeaders }));
+    });
+    request.on("error", reject);
+    request.end(body);
   });
 }
 
