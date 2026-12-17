@@ -437,3 +437,25 @@ test("Twitch clips can be picked to import, and show as Twitch clips beside the 
   await page.waitForTimeout(400);
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-preview.png` });
 });
+
+test("typing N in an open drop-down picks an option instead of leaving the page", async ({ page }) => {
+  await page.goto("/tasks/one");
+  await page.getByRole("combobox", { name: "Download format" }).click();
+  await page.keyboard.press("n");
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/tasks\/one$/);
+});
+
+test("video editor list: fits a phone, and a failed delete says why", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/projects", (route) => route.fulfill({ json: { projects: [
+    { id: "p1", name: "My long highlight video from the Saturday marathon stream with a long name", updated_at: 1_700_000_000, duration: 1234 },
+  ] } }));
+  await page.route("**/api/projects/p1", (route) => route.fulfill({ status: 500, json: { detail: "The project folder is in use" } }));
+  await page.goto("/projects");
+  await expect(page.getByRole("button", { name: /^Delete My long/ })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole("button", { name: /^Delete My long/ }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("The project folder is in use")).toBeVisible();
+});
