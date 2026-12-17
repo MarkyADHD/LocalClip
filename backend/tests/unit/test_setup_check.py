@@ -4,7 +4,10 @@ from src import setup_check
 
 
 def _config(tmp_path, llm="claude-code:sonnet"):
-    return SimpleNamespace(llm=llm, temp_dir=str(tmp_path), resolve_ollama_base_url=lambda: "http://127.0.0.1:1")
+    return SimpleNamespace(
+        llm=llm, temp_dir=str(tmp_path), resolve_ollama_base_url=lambda: "http://127.0.0.1:1",
+        local_llm_base_url="http://192.168.1.5:9000/v1",
+    )
 
 
 def test_names_what_is_missing_and_is_empty_when_ready(monkeypatch, tmp_path):
@@ -36,3 +39,10 @@ def test_names_what_is_missing_and_is_empty_when_ready(monkeypatch, tmp_path):
 
     monkeypatch.setattr(setup_check, "discover_local_models", lambda _: [{"llm": "ollama:llama3"}])
     assert "ai" not in [p["id"] for p in setup_check.check(_config(tmp_path, "ollama:llama3"))]
+
+
+def test_local_model_on_the_server_picked_in_settings_is_found(monkeypatch, tmp_path):
+    monkeypatch.setattr(setup_check, "discover_local_models", lambda _: [])
+    monkeypatch.setattr(setup_check, "_get_json", lambda url: {"data": [{"id": "qwen3"}]} if url == "http://192.168.1.5:9000/v1/models" else None)
+    assert setup_check._ai_problem(_config(tmp_path, "local:qwen3")) is None
+    assert "local:gone" in setup_check._ai_problem(_config(tmp_path, "local:gone"))

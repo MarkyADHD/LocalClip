@@ -13,7 +13,7 @@ from pathlib import Path
 from .ai import _get_missing_llm_key_error
 from .claude_code import find_claude
 from .config import Config
-from .local_models import discover_local_models
+from .local_models import _get_json, discover_local_models
 
 LOW_DISK_GB = 20  # a long VOD plus its clips; below this downloads start failing mid-way
 PICK_MODEL = "Or pick a model that runs on this PC (Ollama, LM Studio) in Settings > AI model."
@@ -41,6 +41,10 @@ def _ai_problem(config: Config) -> str | None:
         return None
     if provider in {"ollama", "local"}:
         found = {m["llm"] for m in discover_local_models(config.resolve_ollama_base_url())}
+        if provider == "local" and config.llm not in found:
+            # The server picked in Settings (another port, another PC) is not on the list of usual ports.
+            served = _get_json(f"{config.local_llm_base_url.rstrip('/')}/models")
+            found |= {f"local:{m.get('id')}" for m in (served or {}).get("data") or [] if isinstance(m, dict)}
         if config.llm not in found:
             return f"The AI model {config.llm} was not found on this PC. Pick another one in Settings > AI model."
         return None
