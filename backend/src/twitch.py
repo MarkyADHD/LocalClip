@@ -315,8 +315,10 @@ async def _refresh(auth: dict) -> Optional[dict]:
     if not auth.get("refresh_token"):
         return None
     response = await _oauth("token", grant_type="refresh_token", refresh_token=auth["refresh_token"])
-    if response.status_code != 200:
+    if response.status_code in (400, 401):  # revoked or expired: log in again
         return None
+    if response.status_code != 200:  # Twitch having a bad minute is no reason to throw the login away
+        raise httpx.HTTPError(f"Twitch login refresh failed ({response.status_code})")
     tokens = response.json()
     # Public-client refresh tokens are single use: keep the new one.
     auth.update(access_token=tokens["access_token"], refresh_token=tokens.get("refresh_token"))

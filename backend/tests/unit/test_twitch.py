@@ -393,3 +393,31 @@ def test_chat_fetch_survives_one_dropped_request(tmp_path, monkeypatch):
 
     monkeypatch.setattr(twitch.urllib.request, "urlopen", urlopen)
     assert twitch.fetch_chat("42", 3600) == [(5.0, "LUL")] and len(calls) == 3
+
+
+def test_a_twitch_outage_during_refresh_keeps_the_login(monkeypatch, tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+
+    import pytest
+
+    from src import twitch
+
+    monkeypatch.setattr(twitch, "get_config", lambda: SimpleNamespace(temp_dir=str(tmp_path), twitch_client_id="cid"))
+    status = {"code": 503}
+
+    async def oauth(path, **form):
+        return SimpleNamespace(status_code=status["code"], content=b"", json=dict)
+
+    async def helix(auth, path, **params):
+        return SimpleNamespace(status_code=401)
+
+    monkeypatch.setattr(twitch, "_oauth", oauth)
+    monkeypatch.setattr(twitch, "_helix", helix)
+    twitch._save_auth({"access_token": "a", "refresh_token": "r", "user_id": "7"})
+    with pytest.raises(twitch.httpx.HTTPError):
+        asyncio.run(twitch.list_my_vods())
+    assert twitch._load_auth()  # still logged in
+    status["code"] = 400  # refresh token really revoked
+    assert asyncio.run(twitch.list_my_vods()) == {"configured": True, "logged_in": False}
+    assert twitch._load_auth() is None
