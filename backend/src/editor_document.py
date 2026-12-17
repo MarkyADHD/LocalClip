@@ -660,6 +660,8 @@ def run_render(
                         status_path, {"status": "rendering", "progress": percent}
                     )
                     time.sleep(0.25)
+                if cancel_path.exists():  # cancelled as it ended: not a failure
+                    raise InterruptedError("Export cancelled")
                 if process.returncode:
                     log.seek(0)
                     raise RuntimeError("Video rendering failed: " + log.read()[-1500:])
