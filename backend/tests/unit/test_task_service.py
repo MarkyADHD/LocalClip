@@ -941,7 +941,7 @@ async def test_long_form_builds_a_project_instead_of_clips(tmp_path, monkeypatch
 
 
 @pytest.mark.asyncio
-async def test_orphan_clip_files_are_deleted_after_a_day(tmp_path):
+async def test_orphan_clip_files_are_deleted_after_a_day(tmp_path, monkeypatch):
     import os
     import time
 
@@ -956,6 +956,15 @@ async def test_orphan_clip_files_are_deleted_after_a_day(tmp_path):
             os.utime(clips / name, (old, old))
     db = AsyncMock()
     db.execute.return_value = [(str(clips / "used.mp4"),)]
+    # Render folders left in TEMP by closing LocalClip mid-render; a running render's stays.
+    system_temp = tmp_path / "system-temp"
+    for name in ["localclip_render_old", "localclip_render_running", "someone_else"]:
+        (system_temp / name).mkdir(parents=True)
+        (system_temp / name / "source.mp4").write_bytes(b"xxx")
+        if name != "localclip_render_running":
+            os.utime(system_temp / name, (old, old))
+    monkeypatch.setattr(task_service_module.tempfile, "gettempdir", lambda: str(system_temp))
 
-    assert await task_service_module.delete_orphan_clip_files(db, config) == 2
+    assert await task_service_module.delete_orphan_clip_files(db, config) == 2 + 3
     assert sorted(p.name for p in clips.iterdir()) == ["rendering.mp4", "used.mp4", "used.source_map.json"]
+    assert sorted(p.name for p in system_temp.iterdir()) == ["localclip_render_running", "someone_else"]

@@ -11,6 +11,8 @@ from pathlib import Path
 import asyncio
 import glob
 import time
+import shutil
+import tempfile
 import json
 import hashlib
 from time import perf_counter
@@ -112,6 +114,18 @@ async def delete_orphan_clip_files(db: AsyncSession, config: Config) -> int:
             logger.info("Removed unused clip file %s", clip.name)
         except OSError as e:
             logger.warning("Could not remove %s: %s", clip, e)
+    # A render cut off by closing LocalClip leaves its work folder (a near-lossless cut, hundreds of MB) in TEMP.
+    for folder in Path(tempfile.gettempdir()).glob("localclip_*"):
+        try:
+            if not folder.is_dir() or folder.stat().st_mtime > cutoff:
+                continue
+            files = [f for f in folder.rglob("*") if f.is_file()]
+            size = sum(f.stat().st_size for f in files)
+            shutil.rmtree(folder)
+            freed += size
+            logger.info("Removed leftover render folder %s", folder.name)
+        except OSError as e:
+            logger.warning("Could not remove %s: %s", folder, e)
     return freed
 
 
