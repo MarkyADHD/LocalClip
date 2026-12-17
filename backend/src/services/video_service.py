@@ -694,13 +694,16 @@ class VideoService:
             if imported_clip and source_type == "twitch":
                 segments_json[0]["hook_type"] = "twitch_clip"  # badged on the results page
 
-            if manual_range and segments_json and segments_json[0]["text"].strip():
-                try:  # a picked clip still gets a title and hashtags; it is fine without them
-                    segments_json[0]["hook_title"], segments_json[0]["hashtags"] = await title_clip(
-                        segments_json[0]["text"]
+            # A picked range, or a "clip that" the AI skipped, still gets a title and hashtags; fine without them.
+            for segment_payload in segments_json:
+                if segment_payload.get("hook_title") or not segment_payload["text"].strip():
+                    continue
+                try:
+                    segment_payload["hook_title"], segment_payload["hashtags"] = await title_clip(
+                        segment_payload["text"]
                     )
                 except Exception as exc:
-                    logger.warning("Could not title the picked clip: %s", exc)
+                    logger.warning("Could not title the clip: %s", exc)
 
             # Clips viewers already made on Twitch from this VOD sit beside the AI's picks (first search only;
             # Find more skips them because they are already clipped). Not kept in the cached analysis, so a

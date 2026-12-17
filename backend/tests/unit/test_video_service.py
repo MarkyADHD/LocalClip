@@ -223,7 +223,7 @@ async def test_twitch_clips_are_imported_whole_and_vod_clips_sit_beside_the_ai_p
     monkeypatch.setattr(video_service_module, "clips_from_vod", vod_clips)
     result = await VideoService.process_video_complete(url="https://www.twitch.tv/videos/42", source_type="twitch")
     ai, twitch_clip = result["segments_to_render"]
-    assert ai["start_time"] == "00:10"
+    assert (ai["start_time"], ai["hook_title"]) == ("00:10", "No Way")  # untitled picks ("clip that") get one
     assert (twitch_clip["start_time"], twitch_clip["end_time"], twitch_clip["source_ranges"]) == ("01:40", "02:10", [[100.0, 130.0]])
     assert (twitch_clip["hook_type"], twitch_clip["hook_title"]) == ("twitch_clip", "HE DID IT")
     assert "HE DID IT" not in result["analysis_json"]  # fetched fresh on a rerun, not cached
