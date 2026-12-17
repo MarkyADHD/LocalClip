@@ -516,3 +516,28 @@ test("cancelling a generation says so", async ({ page }) => {
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByText("Generation cancelled", { exact: true }).first()).toBeVisible();
 });
+
+test("captions the AI writes after the Post window moved on go to their own clip", async ({ page }) => {
+  await page.route("**/api/tasks/one/clips", (route) => route.fulfill({ json: { clips: [
+    { ...clip, id: "a", hook_title: "First clip", virality_score: 90 },
+    { ...clip, id: "b", clip_order: 2, hook_title: "Second clip", virality_score: 80 },
+  ] } }));
+  let answer!: () => void;
+  const answered = new Promise<void>((resolve) => answer = resolve);
+  await page.route("**/api/tasks/one/clips/a/captions", async (route) => {
+    await answered;
+    await route.fulfill({ json: { youtube: "AI words for the first clip", tiktok: "t", instagram: "i" } });
+  });
+  await page.goto("/tasks/one");
+  await page.getByRole("button", { name: "Post First clip" }).click();
+  await page.getByRole("button", { name: "Write with AI" }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Post Second clip" }).click();
+  answer();
+  await page.waitForTimeout(500);
+  await expect(page.getByLabel("YouTube title")).toHaveValue("Second clip");
+  await expect(page.getByLabel("YouTube title")).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Post First clip" }).click();
+  await expect(page.getByLabel("YouTube title")).toHaveValue("AI words for the first clip");
+});
