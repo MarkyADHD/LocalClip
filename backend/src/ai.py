@@ -1763,6 +1763,9 @@ def _validate_segments(
 
             start_seconds = _parse_transcript_timestamp_seconds(segment.start_time)
             end_seconds = _parse_transcript_timestamp_seconds(segment.end_time)
+            if end_seconds < start_seconds:  # swapped by the model; "repairing" it picked some other moment
+                segment.start_time, segment.end_time = segment.end_time, segment.start_time
+                start_seconds, end_seconds = end_seconds, start_seconds
             start_seconds, end_seconds = _snap_segment_bounds(
                 segment, transcript_lines, start_seconds, end_seconds
             )
