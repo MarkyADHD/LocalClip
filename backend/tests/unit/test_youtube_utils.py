@@ -544,3 +544,10 @@ def test_download_youtube_video_with_apify_caps_quality_for_long_videos(
         assert captured["quality"] == expected_quality
     finally:
         set_config_override(None)
+
+
+def test_get_youtube_video_id_reads_a_stream_vod_live_link():
+    from src.youtube_utils import get_youtube_video_id
+
+    assert get_youtube_video_id("https://www.youtube.com/live/dQw4w9WgXcQ?si=abc") == "dQw4w9WgXcQ"
+    assert get_youtube_video_id("https://youtube.com/shorts/dQw4w9WgXcQ") == "dQw4w9WgXcQ"

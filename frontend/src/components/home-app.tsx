@@ -273,7 +273,8 @@ export default function HomeApp() {
     const fontOptions = buildFontOptionsPayload(fontFamily, fontSize, fontColor);
 
     try {
-      let videoUrl = url.trim();
+      // "twitch.tv/videos/123" copied without https:// is still a link (the backend only matches full URLs).
+      let videoUrl = url.trim().replace(/^(?!https?:\/\/)(?=[\w.-]+\.[a-z]{2,}\/)/i, "https://");
       const normalizedPauseThreshold = Number.isFinite(Number(pauseThresholdMs))
         ? Math.max(250, Math.min(3000, Math.round(Number(pauseThresholdMs))))
         : 700;
@@ -449,7 +450,8 @@ export default function HomeApp() {
                     <input
                       id="youtube-url"
                       ref={urlInputRef}
-                      type="url"
+                      type="text"
+                      inputMode="url"
                       autoFocus
                       autoComplete="off"
                       placeholder="Paste a Twitch, Kick or YouTube link, or drop a video file"

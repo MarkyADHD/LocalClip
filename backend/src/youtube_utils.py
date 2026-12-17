@@ -232,7 +232,7 @@ def get_youtube_video_id(url: str) -> Optional[str]:
 
     # Comprehensive regex patterns for different YouTube URL formats
     patterns = [
-        r"(?:youtube\.com/(?:.*v=|v/|embed/|shorts/)|youtu\.be/)([A-Za-z0-9_-]{11})",
+        r"(?:youtube\.com/(?:.*v=|v/|embed/|shorts/|live/)|youtu\.be/)([A-Za-z0-9_-]{11})",  # live/: a stream's VOD link
         r"youtube\.com/watch\?v=([A-Za-z0-9_-]{11})",
         r"youtube\.com/embed/([A-Za-z0-9_-]{11})",
         r"youtube\.com/v/([A-Za-z0-9_-]{11})",

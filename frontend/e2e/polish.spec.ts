@@ -326,6 +326,16 @@ test("Settings caption defaults go with a new generation", async ({ page }) => {
   await expect.poll(() => sent[0]?.font_options).toEqual({ font_family: "Inter", font_size: 40, font_color: "#FFD700" });
 });
 
+test("a link pasted without https:// still starts clipping", async ({ page }) => {
+  const sent: { source?: { url?: string } }[] = [];
+  await page.route("**/api/tasks/billing-summary", route => route.fulfill({ json: { monetization_enabled: false } }));
+  await page.route("**/api/tasks/create", route => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 500, json: { detail: "stop here" } }); });
+  await page.goto("/");
+  await page.getByLabel("Video link").fill("twitch.tv/videos/123");
+  await page.getByRole("button", { name: /get clips/i }).click();
+  await expect.poll(() => sent[0]?.source?.url).toBe("https://twitch.tv/videos/123");
+});
+
 test("Report this problem on a failed video opens Settings at Help", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.route("**/api/tasks/billing-summary", route => route.fulfill({ json: { monetization_enabled: false } }));
