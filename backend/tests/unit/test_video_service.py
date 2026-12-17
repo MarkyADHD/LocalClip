@@ -112,9 +112,14 @@ async def test_cached_text_regenerates_missing_word_timings(monkeypatch, tmp_pat
     monkeypatch.setattr(video_service_module, "load_cached_transcript_data", lambda _: None)
     transcribe = AsyncMock(return_value="Restored transcript")
     monkeypatch.setattr(VideoService, "generate_transcript", transcribe)
-    analysis = json.dumps({"most_relevant_segments": [{"start_time": "00:00", "end_time": "00:17", "text": "Cached segment"}], "summary": "Test", "key_topics": []})
-    await VideoService.process_video_complete(url="upload://source.mp4", source_type="video_url", cached_transcript="Cached transcript", cached_analysis_json=analysis)
+    analysis = json.dumps({"most_relevant_segments": [{
+        "start_time": "00:00", "end_time": "00:17", "text": "Cached segment", "hook_title": "Train",
+        "virality_score": 87, "hook_score": 22, "hook_type": "reaction",
+    }], "summary": "Test", "key_topics": []})
+    result = await VideoService.process_video_complete(url="upload://source.mp4", source_type="video_url", cached_transcript="Cached transcript", cached_analysis_json=analysis)
     transcribe.assert_awaited_once()
+    segment = result["segments_to_render"][0]  # a resume reuses the cached picks with their scores
+    assert (segment["virality_score"], segment["hook_score"], segment["hook_type"]) == (87, 22, "reaction")
 
 
 @pytest.mark.asyncio

@@ -645,7 +645,14 @@ class VideoService:
             transcript_data = load_cached_transcript_data(video_path)
             for segment in raw_segments:
                 if isinstance(segment, dict):
-                    virality = segment.get("virality") or {}
+                    # The cached analysis keeps the flat fields below; without them a resumed run scored every clip 0.
+                    virality = segment.get("virality") or {
+                        "total_score": segment.get("virality_score", 0),
+                        **{key: segment.get(key, 0) for key in (
+                            "hook_score", "engagement_score", "value_score", "shareability_score"
+                        )},
+                        "hook_type": segment.get("hook_type"),
+                    }
                     if hasattr(virality, "model_dump"):
                         virality = virality.model_dump()
                     segment_payload = {
