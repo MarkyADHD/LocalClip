@@ -35,3 +35,16 @@ async def test_export_with_a_preset_leaves_no_copy_in_temp(monkeypatch, tmp_path
 
     assert (tmp_path / "Videos" / "s" / "01 gg (tiktok).mp4").read_bytes() == b"x" == post.Path(result["path"]).read_bytes()
     assert not rendered.exists() and clip_file.exists()
+
+
+def test_explorer_gets_the_path_quoted_after_select(monkeypatch):
+    from types import SimpleNamespace
+
+    from src.api.routes import post
+
+    calls = []
+    monkeypatch.setattr(post, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(post.subprocess, "Popen", calls.append)
+    post.open_in_explorer(r"C:\Users\Jo Smith\clip.mp4", select=True)
+    post.open_in_explorer(r"C:\Users\Jo Smith\Videos")
+    assert calls == [r'explorer /select,"C:\Users\Jo Smith\clip.mp4"', r'explorer "C:\Users\Jo Smith\Videos"']

@@ -45,10 +45,12 @@ def export_name(clip: dict, preset: str) -> str:
     return f"{int(clip.get('clip_order') or 0):02d} {title}{suffix}.mp4"
 
 
-def open_in_explorer(*args: str) -> bool:
+def open_in_explorer(path: Path, select: bool = False) -> bool:
     if os.name != "nt":
         return False
-    subprocess.Popen(["explorer", *args])
+    # One string, not a list: Python quotes "/select,C:\Users\Jo Smith\..." whole when it has a space, and
+    # Explorer then opens Documents instead. Windows paths can't contain quotes.
+    subprocess.Popen(f'explorer {"/select," if select else ""}"{path}"')
     return True
 
 
@@ -109,7 +111,7 @@ async def reveal_clip(task_id: str, clip_id: str, request: Request,
         raise HTTPException(status_code=404, detail="Clip file not found")
     path = Path(clip["file_path"]).resolve()
     remember("kept", clip)
-    return {"revealed": open_in_explorer(f"/select,{path}"), "path": str(path)}
+    return {"revealed": open_in_explorer(path, select=True), "path": str(path)}
 
 
 @router.post("/{task_id}/clips/{clip_id}/export-to-folder")
@@ -149,4 +151,4 @@ async def open_export_folder(task_id: str, request: Request, db: AsyncSession = 
     folder = export_folder(task)
     if not folder.is_dir():
         raise HTTPException(status_code=404, detail="Nothing has been exported yet")
-    return {"opened": open_in_explorer(str(folder)), "folder": str(folder)}
+    return {"opened": open_in_explorer(folder), "folder": str(folder)}
