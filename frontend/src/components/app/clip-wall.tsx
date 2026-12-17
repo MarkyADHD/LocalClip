@@ -346,7 +346,7 @@ export function EmptyState({ icon, title, body, tone, children }: { icon: React.
     <div className="flex flex-col items-center rounded-2xl border border-dashed px-6 py-16 text-center">
       <span className={cn("flex size-14 items-center justify-center rounded-2xl", tone === "error" ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground")}>{icon}</span>
       <h2 className="mt-4 text-lg font-semibold">{title}</h2>
-      <p className="mt-1 max-w-md text-sm text-muted-foreground">{body}</p>
+      <p className="mt-1 max-w-md text-sm text-muted-foreground wrap-anywhere">{body}</p>
       {children && <div className="mt-6 flex gap-2">{children}</div>}
     </div>
   );
