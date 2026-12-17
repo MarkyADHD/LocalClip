@@ -136,7 +136,16 @@ export default function ListPage() {
     return () => { stopped = true; clearTimeout(timer); window.removeEventListener("focus", onFocus); };
   }, [session?.user?.id, hasActiveTasks, refreshTasks]);
 
-  const selectedTasks = tasks.filter((task) => selectedTaskIds.includes(task.id));
+  const query = search.trim().toLowerCase();
+  const visibleTasks = tasks.filter((task) => {
+    if (query && !task.source_title.toLowerCase().includes(query)) return false;
+    if (filter === "ready") return task.status === "completed";
+    if (filter === "active") return ACTIVE_TASK_STATUSES.includes(task.status);
+    if (filter === "attention") return RESUMABLE_TASK_STATUSES.includes(task.status);
+    return true;
+  });
+  // Select all and the batch buttons only touch what the filter and search show, so a hidden video is never deleted.
+  const selectedTasks = visibleTasks.filter((task) => selectedTaskIds.includes(task.id));
   const selectedCount = selectedTasks.length;
   const completedCount = tasks.filter((task) => task.status === "completed").length;
   const activeCount = tasks.filter((task) => ACTIVE_TASK_STATUSES.includes(task.status)).length;
@@ -147,7 +156,7 @@ export default function ListPage() {
   const resumableCount = selectedTasks.filter((task) =>
     RESUMABLE_TASK_STATUSES.includes(task.status),
   ).length;
-  const allVisibleSelected = tasks.length > 0 && tasks.every((task) => selectedTaskIds.includes(task.id));
+  const allVisibleSelected = visibleTasks.length > 0 && visibleTasks.every((task) => selectedTaskIds.includes(task.id));
   const someSelected = selectedCount > 0 && !allVisibleSelected;
 
   const handleToggleTask = (taskId: string) => {
@@ -166,7 +175,7 @@ export default function ListPage() {
       setSelectedTaskIds([]);
       return;
     }
-    setSelectedTaskIds(tasks.map((task) => task.id));
+    setSelectedTaskIds(visibleTasks.map((task) => task.id));
   };
 
   const runBatchAction = async (
@@ -276,7 +285,7 @@ export default function ListPage() {
   };
 
   const handleDeleteSelected = async () => {
-    const targetTaskIds = [...selectedTaskIds];
+    const targetTaskIds = selectedTasks.map((task) => task.id);
 
     await runBatchAction(
       "delete",
@@ -295,34 +304,11 @@ export default function ListPage() {
 
   /* ── Loading / Auth gates ─────────────────────────────────── */
 
-  if (isPending) return <PageLoading />;
-
-  if (!session?.user) {
-    return (
-      <div className="min-h-screen">
-        <div className="max-w-4xl mx-auto px-4 py-24 text-center">
-          <h1 className="text-3xl font-bold mb-4">Sign In Required</h1>
-          <p className="text-muted-foreground mb-8">
-            You need to be signed in to view your generations.
-          </p>
-          <Link href="/sign-in">
-            <Button size="lg">Sign In</Button>
-          </Link>
-        </div>
-      </div>
-    );
-  }
+  // LocalAutoSignIn signs in and reloads the page; there is no sign-in screen.
+  if (isPending || !session?.user) return <PageLoading />;
 
   /* ── Main render ──────────────────────────────────────────── */
 
-  const query = search.trim().toLowerCase();
-  const visibleTasks = tasks.filter((task) => {
-    if (query && !task.source_title.toLowerCase().includes(query)) return false;
-    if (filter === "ready") return task.status === "completed";
-    if (filter === "active") return ACTIVE_TASK_STATUSES.includes(task.status);
-    if (filter === "attention") return RESUMABLE_TASK_STATUSES.includes(task.status);
-    return true;
-  });
   const filters: { id: typeof filter; label: string; count: number }[] = [
     { id: "all", label: "All", count: tasks.length },
     { id: "ready", label: "Ready", count: completedCount },
@@ -385,7 +371,7 @@ export default function ListPage() {
               aria-label="Select all generations"
             />
             <label htmlFor="select-all" className="text-xs text-muted-foreground">
-              {selectedCount > 0 ? `${selectedCount} of ${tasks.length} selected` : "Select all"}
+              {selectedCount > 0 ? `${selectedCount} of ${visibleTasks.length} selected` : "Select all"}
             </label>
           </div>
         </div>

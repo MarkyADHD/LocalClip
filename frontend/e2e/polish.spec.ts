@@ -37,6 +37,24 @@ test("generation list refreshes active jobs without losing selection", async ({ 
 
 
 
+test("select all under a filter only deletes the videos that filter shows", async ({ page }) => {
+  const failed = { ...generation, id: "failed", source_title: "Failed stream", status: "error" };
+  await page.route(/\/api\/tasks\/?$/, (route) => route.fulfill({ json: { tasks: [generation, failed] } }));
+  const deleted: string[] = [];
+  await page.route(/\/api\/tasks\/(one|failed)$/, (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    deleted.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("/list");
+  await page.getByRole("tab", { name: /Needs attention/ }).click();
+  await page.getByLabel("Select all generations").check();
+  await expect(page.getByText("1 of 1 selected")).toBeVisible();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await expect.poll(() => deleted).toEqual(["/api/tasks/failed"]);
+});
+
 test("task completion retries a transient clip-read failure", async ({ page }) => {
   let taskReads = 0;
   let clipReads = 0;
