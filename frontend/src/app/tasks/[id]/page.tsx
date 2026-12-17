@@ -401,14 +401,20 @@ export default function TaskPage() {
 
   const handleExtendClip = (clipId: string, before: number, after: number) =>
     runAction(clipId, async () => {
-      const response = await fetch(`${taskApiUrl}/${params.id}/clips/${clipId}/extend`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ before, after }),
-      });
-      if (!response.ok) throw new Error(await buildSupportError(response, "Failed to extend clip"));
-      await fetchTaskStatus(0, 0, true);
-      toast.success(before ? "Added 30s before" : "Added 30s after");
+      // The clip is re-rendered from the full video while the request waits: say so, it can take a minute.
+      const working = toast.loading(before ? "Adding 30s before, re-rendering the clip…" : "Adding 30s after, re-rendering the clip…");
+      try {
+        const response = await fetch(`${taskApiUrl}/${params.id}/clips/${clipId}/extend`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ before, after }),
+        });
+        if (!response.ok) throw new Error(await buildSupportError(response, "Failed to extend clip"));
+        await fetchTaskStatus(0, 0, true);
+        toast.success(before ? "Added 30s before" : "Added 30s after");
+      } finally {
+        toast.dismiss(working);
+      }
     });
 
   const handleDeleteClip = async (clipId: string) => {
