@@ -293,14 +293,17 @@ def write_chunk_ass(path: Path, document: ProjectDocument, words: list[dict], c0
         tags = _ass_time_tags(clip, a, b)
         if opacity < 1:
             tags += f"\\alpha&H{int(round((1 - opacity) * 255)):02X}&"
-        for row, text in enumerate(clip.text.content.splitlines()):
-            rows = len(clip.text.content.splitlines())
+        # split("\n") like the preview: a trailing Enter is an empty last row there, so the text sits higher.
+        rows = clip.text.content.split("\n")
+        for row, text in enumerate(rows):
+            if not text.split():
+                continue  # an empty row only takes room, as in the preview (a box drawn round nothing shows)
             em = style.size * width / 1080
             lines.append(
                 ass_event(
                     style, width, height, a - c0, b - c0,
-                    y + (row - (rows - 1) / 2) * em * 1.2 / height,
-                    [{"text": word} for word in text.split()] or [{"text": " "}],
+                    y + (row - (len(rows) - 1) / 2) * em * 1.2 / height,
+                    [{"text": word} for word in text.split()],
                     lambda i: False, x=x, name=name, tags=tags,
                 )
             )

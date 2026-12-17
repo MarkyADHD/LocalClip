@@ -127,3 +127,19 @@ def test_every_chunk_keeps_all_of_its_sound(tmp_path, monkeypatch):
                                      "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", str(chunk)],
                                     capture_output=True, text=True, check=True).stdout)
         assert samples == pytest.approx(frames / 29.97 * 48000, abs=2)
+
+
+def test_text_rows_match_the_preview_with_a_trailing_enter(tmp_path):
+    """The preview splits text on every newline, so "Hello" + Enter sits half a row higher; the export did not."""
+    import re
+
+    from src.project_document import write_chunk_ass
+
+    def positions(content):
+        document = new_document()
+        document.captions.enabled = False
+        document.clips = [Clip(id="t", track="t1", start=0, duration=2, text=TextStyle(content=content, background=True))]
+        write_chunk_ass(tmp_path / "x.ass", document, [], 0, 2)
+        return re.findall(r"\\pos\(([\d.]+),([\d.]+)\)", (tmp_path / "x.ass").read_text())
+
+    assert positions("Hello\n") == positions("Hello\nworld")[:1]  # same place, and no empty box for the blank row
