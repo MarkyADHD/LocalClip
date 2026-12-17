@@ -3,6 +3,7 @@ import { trackClipExport } from "./clip-export-tracking";
 import { track } from "./datafast";
 
 vi.mock("./datafast", () => ({
+  isDataFastConfigured: true,
   track: vi.fn(),
 }));
 
