@@ -202,9 +202,13 @@ export function useEditor(endpoint: string) {
             if (
               local.revision === state.draft.revision ||
               JSON.stringify(local.history.present) === saved.current
-            )
+            ) {
               h = local.history;
-            else if (JSON.stringify(local.history.present) !== local.saved) {
+              // The same revision as this browser wrote it: the server sends it back with every field,
+              // in its own order, which would read as unsaved and save again.
+              if (local.revision === state.draft.revision && typeof local.saved === "string")
+                saved.current = local.saved;
+            } else if (JSON.stringify(local.history.present) !== local.saved) {
               h = local.history;
               revision.current = local.revision;
               setError(

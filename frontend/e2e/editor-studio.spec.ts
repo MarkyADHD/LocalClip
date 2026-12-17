@@ -549,3 +549,19 @@ test("Ctrl+S saves while typing in a word instead of opening the browser's Save 
   await expect.poll(() => page.evaluate(() => (window as unknown as { prevented: boolean }).prevented)).toBe(true);
   await expect.poll(() => documents.get("clip1")!.document.words[0].text).toBe("Typed");
 });
+
+test("a saved draft with an added word reopens as saved, not as a recovered local draft", async ({ page }) => {
+  const documents = await setup(page);
+  await page.getByRole("button", { name: "Add word at playhead" }).click();
+  await expect(page.getByText("All changes saved")).toBeVisible();
+  // The real server sends back every field, in its own order.
+  const saved = documents.get("clip1")!;
+  saved.document.words = saved.document.words.map(({ id, start, end, text, highlight }) => ({
+    id, start, end, text, highlight, bleep: false, speaker: 0,
+  }));
+  await page.reload();
+  await expect(page.getByLabel("Word 4", { exact: true })).toBeVisible();
+  await expect(page.getByText("All changes saved")).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(documents.get("clip1")!.revision).toBe(saved.revision);
+});
