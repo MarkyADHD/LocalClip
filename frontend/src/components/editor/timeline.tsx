@@ -24,6 +24,7 @@ import {
   sourceTime,
   splitSegment,
   timecode,
+  trimSegment,
   uid,
   type EditDocument,
   type EditorState,
@@ -92,13 +93,7 @@ export function Timeline({
       (d) => ({
         ...d,
         segments: d.segments.map((s) =>
-          s.id === active.id
-            ? {
-                ...s,
-                start: clamp(start, 0, end - 0.04),
-                end: clamp(end, start + 0.04, asset.duration),
-              }
-            : s,
+          s.id === active.id ? trimSegment(s, start, end, asset.duration) : s,
         ),
       }),
       "trim",
