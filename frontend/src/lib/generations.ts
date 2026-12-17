@@ -55,3 +55,9 @@ export function greeting() {
   const hour = new Date().getHours();
   return hour < 5 ? "Up late" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 }
+
+/** The failure reason as a sentence, plus how to carry on unless the reason already says to press Resume. */
+export function errorBody(message: string) {
+  const reason = message.trim().replace(/[^.!?]$/, "$&.") || "There was an error processing your video.";
+  return /\bresume\b/i.test(reason) ? reason : `${reason} Resume to retry from where it stopped, or try another video.`;
+}

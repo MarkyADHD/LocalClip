@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...config import get_config
 from ...database import get_db
+from ...media.ffmpeg import concat_list
 from ...editor_document import RevisionConflict, atomic_json, editor_lock
 from ...project_ai import ask, read_proposals, remove_proposal
 from ...project_document import (
@@ -319,13 +320,14 @@ async def music_free_preview(
     except FileNotFoundError:
         raise HTTPException(404, "File not found")
     target = folder / f"preview-{first}-{last}.m4a"
-    pieces = [folder / f"{k}.flac" for k in range(first, last + 1)]
     if not target.exists():
-        if first < 0 or last < first or not all(p.exists() for p in pieces):
+        # Stops at the first missing block, so a bad range can't build a list of a billion paths.
+        if first < 0 or last < first or not all((folder / f"{k}.flac").exists() for k in range(first, last + 1)):
             raise HTTPException(404, "Not ready")
+        pieces = [folder / f"{k}.flac" for k in range(first, last + 1)]
         listing = folder / f".preview-{first}-{last}-{uuid.uuid4().hex}.txt"
         partial = target.with_name(f".{uuid.uuid4().hex}.m4a")
-        listing.write_text("".join(f"file '{p.as_posix()}'\n" for p in pieces), encoding="utf-8")
+        listing.write_text(concat_list(pieces), encoding="utf-8")
         try:
             await run_in_thread(
                 subprocess.run,
@@ -333,7 +335,11 @@ async def music_free_preview(
                  "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-f", "mp4", str(partial)],
                 check=True, capture_output=True,
             )
-            os.replace(partial, target)
+            try:
+                os.replace(partial, target)
+            except OSError:  # Windows: a request for the same range made it first and is sending it
+                if not target.exists():
+                    raise
         finally:
             listing.unlink(missing_ok=True)
             partial.unlink(missing_ok=True)

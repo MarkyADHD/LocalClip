@@ -220,7 +220,7 @@ def test_spoken_word_and_title_reach_the_captions(tmp_path):
     )
     write_ass(tmp_path / "c.ass", doc, 1080, 1920)
     events = [
-        line for line in (tmp_path / "c.ass").read_text().splitlines() if line.startswith("Dialogue")
+        line for line in (tmp_path / "c.ass").read_text().splitlines() if line.startswith("Dialogue: 1")
     ]
     assert len(events) == 3 and "WAIT" in events[0]
     assert "0:00:00.00,0:00:01.50" in events[0]  # the title leaves after titleSeconds
@@ -386,7 +386,7 @@ def _caption_events(tmp_path, **captions):
         title="Wait",
     )
     write_ass(tmp_path / "c.ass", doc, 1080, 1920)
-    return [line for line in (tmp_path / "c.ass").read_text().splitlines() if line.startswith("Dialogue")]
+    return [line for line in (tmp_path / "c.ass").read_text().splitlines() if line.startswith("Dialogue: 1")]
 
 
 def test_caption_entrance_animates_each_caption_once_and_never_the_title(tmp_path):
@@ -397,7 +397,8 @@ def test_caption_entrance_animates_each_caption_once_and_never_the_title(tmp_pat
 
     assert "\\fad(150,0)" in _caption_events(tmp_path, animation="fade")[1]
     slide = _caption_events(tmp_path, animation="slide", y=0.5)[1]
-    assert "\\move(540.00,1017.60,540.00,960.00,0,150)" in slide and "\\pos" not in slide
+    # 0.2 px up: Poppins' line box sits that much lower in libass than in the canvas.
+    assert "\\move(540.00,1017.38,540.00,959.78,0,150)" in slide and "\\pos" not in slide
     assert "\\pos(540.00," in _caption_events(tmp_path)[1] and "\\fad" not in _caption_events(tmp_path)[1]
     with pytest.raises(ValidationError):
         document(captions={"animation": "spin"})
@@ -431,3 +432,62 @@ def test_a_square_cam_keeps_its_shape_only_when_asked():
     # A wide cam fills the pane either way.
     wide = {"layout": "cam_top", "camShape": True, "cam": {"x": 0, "y": 0, "w": 0.3, "h": 0.3}}
     assert cam_crop(document(framing=wide).framing, 1280, 720, 1080, 1920) == "384:272:0:0"
+
+
+def test_captions_wrap_and_space_lines_like_the_preview(tmp_path):
+    """drawWords in render.ts: greedy wrap at 84% of the width, lines 1.2 em apart, a 1.2 em box per line."""
+    from src.editor_document import write_ass
+
+    words = [{"id": str(i), "start": i * 0.1, "end": i * 0.1 + 0.1, "text": t} for i, t in enumerate(
+        ["Supercalifragilistic", "expialidocious", "wow", "chat"])]
+    doc = document(segments=[{"id": "a", "start": 0, "end": 1}], words=words,
+                   captions={"size": 70, "uppercase": True, "y": 0.5, "background": True})
+    write_ass(tmp_path / "c.ass", doc, 1080, 1920)
+    lines = (tmp_path / "c.ass").read_text().splitlines()
+    assert "WrapStyle: 2" in lines  # libass must not wrap again
+    text = [line.split("}", 1)[1] for line in lines if line.startswith("Dialogue: 1")]
+    assert [t.replace("{\\c&H00FFFFFF&}", "") for t in text] == ["SUPERCALIFRAGILISTIC", "EXPIALIDOCIOUS WOW", "CHAT"]
+    ys = [float(line.split("\\pos(540.00,")[1].split(")")[0]) for line in lines if line.startswith("Dialogue: 1")]
+    assert ys[1] - ys[0] == pytest.approx(84) and ys[2] - ys[1] == pytest.approx(84)  # 1.2 * 70
+    boxes = [line for line in lines if line.startswith("Dialogue: 0")]
+    assert len(boxes) == 3 and all(b.endswith(" 0 84") for b in boxes)
+
+
+def test_a_segment_trimmed_to_one_frame_saves():
+    """The timeline clamps a trim to end - 0.04; 0.103 - 0.04 in floats is a hair under 0.04."""
+    from src.editor_document import Segment
+
+    assert Segment(id="a", start=0.103 - 0.04, end=0.103).length == pytest.approx(0.04)
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg is required")
+def test_effects_match_the_css_filter_of_the_preview(tmp_path):
+    """Pixels from Chromium's canvas with filter "brightness(130%) contrast(70%) saturate(180%) hue-rotate(60deg)"."""
+    from src.editor_document import Effects, effects_filter
+
+    fx = effects_filter(Effects(brightness=130, contrast=70, saturation=180, hue=60), 1080)
+    # Pure red, yellow, white and mid grey in; what the canvas drew out.
+    colours = {(255, 0, 0): (112, 65, 0), (255, 255, 0): (36, 255, 91), (255, 255, 255): (216, 216, 216), (128, 128, 128): (154, 154, 154)}
+    for (r, g, b), want in colours.items():
+        out = subprocess.run(
+            ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color=c=0x{r:02x}{g:02x}{b:02x}:s=2x2",
+             "-vf", f"format=rgb24,{fx},format=rgb24", "-frames:v", "1", "-f", "rawvideo", "-"],
+            capture_output=True, check=True,
+        ).stdout
+        assert all(abs(x - y) <= 3 for x, y in zip(out[:3], want)), ((r, g, b), tuple(out[:3]), want)
+
+
+def test_a_backslash_in_a_caption_shows_once_and_never_starts_a_tag():
+    from src.media.captions import escape_ass_text
+
+    # libass prints "\\" as two backslashes and reads "\N" as a line break.
+    assert escape_ass_text("back\\slash").replace("\u2060", "") == "back\\slash"
+    assert "\\N" not in escape_ass_text("a\\Nb") and "\\h" not in escape_ass_text("\\h")
+    assert escape_ass_text("{lol}") == "\\{lol\\}"
+
+
+def test_a_facecam_box_dragged_to_its_smallest_saves():
+    """inspector.tsx moves an edge to x1 - MIN_CAM; 0.176 - (0.176 - 0.05) is 0.04999999999999999."""
+    from src.editor_document import Region
+
+    assert Region(x=0.176 - 0.05, w=0.176 - (0.176 - 0.05)).w == pytest.approx(0.05)

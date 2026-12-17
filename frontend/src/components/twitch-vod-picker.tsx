@@ -191,7 +191,9 @@ export function TwitchVodPicker({ open, onOpenChange, onPick }: {
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
         {!listing ? (
-          <div className="flex justify-center py-10"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
+          <div className="flex justify-center py-10">
+            {busy || !error ? <Loader2 className="size-5 animate-spin text-muted-foreground" /> : <Button variant="outline" onClick={() => void load()}>Try again</Button>}
+          </div>
         ) : !listing.configured ? (
           <p className="py-6 text-sm text-muted-foreground">Twitch login is not set up in this build yet (no TWITCH_CLIENT_ID).</p>
         ) : login ? (
@@ -226,7 +228,7 @@ export function TwitchVodPicker({ open, onOpenChange, onPick }: {
                         )}
                         <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1 text-[11px] font-medium text-white">{item.badge}</span>
                       </span>
-                      <span className="mt-1.5 block truncate text-sm font-medium">{item.title}</span>
+                      <span className="mt-1.5 block truncate text-sm font-medium" title={item.title}>{item.title}</span>
                       <span className="block text-xs text-muted-foreground">{item.meta}</span>
                     </button>
                   </li>

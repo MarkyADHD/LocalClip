@@ -15,7 +15,7 @@ from .config import get_config
 
 # GitHub rejects issue bodies over 65,536 characters; leave room for what the user writes.
 MAX_CHARS = 40_000
-SECRET = re.compile(r"(?i)((?:token|secret|password|api[_-]?key|authorization)\"?\s*[=:]\s*\"?)[^\s\"&,}]+")
+SECRET = re.compile(r"(?i)((?:token|secret|password|api[_-]?key|authorization)\"?\s*[=:]\s*\"?(?:bearer\s+)?)[^\s\"&,}]+")
 
 
 def logs_dir() -> Path:
@@ -34,7 +34,7 @@ def redact(text: str) -> str:
     """Drop the Windows user name and anything that looks like a credential."""
     home = Path.home()
     for needle in {str(home), str(home).replace("\\", "\\\\"), home.as_posix()}:
-        text = text.replace(needle, "~")
+        text = re.sub(re.escape(needle), "~", text, flags=re.I)  # Windows paths come in any case
     return SECRET.sub(r"\1[hidden]", text)
 
 

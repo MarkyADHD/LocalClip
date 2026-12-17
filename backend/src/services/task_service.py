@@ -88,6 +88,33 @@ async def delete_old_stream_downloads(db: AsyncSession, config: Config) -> int:
     return freed
 
 
+ORPHAN_CLIP_AGE_SECONDS = 86400
+
+
+async def delete_orphan_clip_files(db: AsyncSession, config: Config) -> int:
+    """Delete rendered clip files no clip uses any more; returns the bytes freed.
+
+    Deleting, trimming, extending, splitting, merging or regenerating clips replaces the rows but left
+    the old files (tens of MB each) in the clips folder for good. A day's grace keeps renders that are
+    not saved yet, and a file Windows still has open is retried on the next run.
+    """
+    rows = await db.execute(text("SELECT file_path FROM generated_clips WHERE file_path IS NOT NULL"))
+    used = {Path(path).name for (path,) in rows}
+    cutoff = time.time() - ORPHAN_CLIP_AGE_SECONDS
+    freed = 0
+    for clip in (Path(config.temp_dir) / "clips").glob("*.mp4"):
+        try:
+            if clip.name in used or clip.stat().st_mtime > cutoff:
+                continue
+            freed += clip.stat().st_size
+            clip.unlink()
+            clip.with_suffix(".source_map.json").unlink(missing_ok=True)
+            logger.info("Removed unused clip file %s", clip.name)
+        except OSError as e:
+            logger.warning("Could not remove %s: %s", clip, e)
+    return freed
+
+
 class TaskService(ClipEditingMixin):
     """Service for task workflow orchestration."""
 

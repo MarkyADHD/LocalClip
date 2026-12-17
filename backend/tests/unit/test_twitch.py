@@ -324,3 +324,100 @@ def test_a_twitch_clip_is_found_in_the_vod_by_its_sound(monkeypatch, tmp_path):
     silence = np.zeros(rate * 300, np.float32)
     save(silence, tmp_path / "other.wav")  # a VOD without that sound: keep what Twitch said
     assert twitch.align_vod_clip(tmp_path / "other.wav", clip) == 180.0
+
+
+def test_stream_download_retries_a_failed_hls_segment(monkeypatch, tmp_path):
+    """A segment that fails once must be fetched again, not skipped (ffmpeg's default, exit code 0)."""
+    import http.server
+    import shutil
+    import subprocess
+    import threading
+    from types import SimpleNamespace
+
+    import pytest
+
+    from src import twitch
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("needs ffmpeg")
+    hls = tmp_path / "hls"
+    hls.mkdir()
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=10", "-t", "6", "-g", "10",
+                    "-c:v", "libx264", "-f", "hls", "-hls_time", "1", "-hls_playlist_type", "vod",
+                    str(hls / "v.m3u8")], check=True)
+    failed = []
+
+    class Flaky(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=str(hls), **kwargs)
+
+        def do_GET(self):
+            if self.path.endswith("v2.ts") and not failed:
+                failed.append(self.path)
+                return self.send_error(503)
+            super().do_GET()
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Flaky)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(twitch, "get_config", lambda: SimpleNamespace(temp_dir=str(tmp_path)))
+    monkeypatch.setattr(twitch, "get_stream_source", lambda url: ("twitch", "42"))
+    try:
+        path = twitch.download_stream_video(f"http://127.0.0.1:{server.server_address[1]}/v.m3u8")
+    finally:
+        server.shutdown()
+    packets = subprocess.run(
+        ["ffprobe", "-v", "error", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0",
+         str(path)], capture_output=True, text=True, check=True).stdout
+    assert failed and int(packets) == 60, packets
+
+
+def test_chat_fetch_survives_one_dropped_request(tmp_path, monkeypatch):
+    import io
+    import json
+
+    from src import twitch
+
+    monkeypatch.setattr(twitch, "get_config", lambda: type("C", (), {"temp_dir": str(tmp_path)})())
+    monkeypatch.setattr(twitch.time, "sleep", lambda s: None)
+    calls = []
+
+    def urlopen(req, timeout):
+        calls.append(req)
+        if len(calls) == 2:
+            raise TimeoutError("timed out")
+        edges = [{"node": {"id": "a", "contentOffsetSeconds": 5, "message": {"fragments": [{"text": "LUL"}]}}}]
+        return io.BytesIO(json.dumps({"data": {"video": {"comments": {"edges": edges if len(calls) == 1 else []}}}}).encode())
+
+    monkeypatch.setattr(twitch.urllib.request, "urlopen", urlopen)
+    assert twitch.fetch_chat("42", 3600) == [(5.0, "LUL")] and len(calls) == 3
+
+
+def test_a_twitch_outage_during_refresh_keeps_the_login(monkeypatch, tmp_path):
+    import asyncio
+    from types import SimpleNamespace
+
+    import pytest
+
+    from src import twitch
+
+    monkeypatch.setattr(twitch, "get_config", lambda: SimpleNamespace(temp_dir=str(tmp_path), twitch_client_id="cid"))
+    status = {"code": 503}
+
+    async def oauth(path, **form):
+        return SimpleNamespace(status_code=status["code"], content=b"", json=dict)
+
+    async def helix(auth, path, **params):
+        return SimpleNamespace(status_code=401)
+
+    monkeypatch.setattr(twitch, "_oauth", oauth)
+    monkeypatch.setattr(twitch, "_helix", helix)
+    twitch._save_auth({"access_token": "a", "refresh_token": "r", "user_id": "7"})
+    with pytest.raises(twitch.httpx.HTTPError):
+        asyncio.run(twitch.list_my_vods())
+    assert twitch._load_auth()  # still logged in
+    status["code"] = 400  # refresh token really revoked
+    assert asyncio.run(twitch.list_my_vods()) == {"configured": True, "logged_in": False}
+    assert twitch._load_auth() is None

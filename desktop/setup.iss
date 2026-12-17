@@ -36,7 +36,7 @@ Name: "{autoprograms}\Close LocalClip"; Filename: "{localappdata}\LocalClip\Clos
 
 [Run]
 ; Visible, because the first install may ask you to sign in to Claude Code. Skipped for the app's silent self-updates.
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""$env:LOCALCLIP_SETUP='1'; try {{ & '{tmp}\install.ps1' } catch {{ Write-Host $_ -ForegroundColor Red; pause }"""; StatusMsg: "Downloading LocalClip..."; Check: not WizardSilent
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""$env:LOCALCLIP_SETUP='1'; try {{ & '{code:InstallScript}' } catch {{ Write-Host $_ -ForegroundColor Red; pause }"""; StatusMsg: "Downloading LocalClip..."; Check: not WizardSilent
 Filename: "{app}\LocalClip.exe"; Description: "Start LocalClip"; Flags: postinstall nowait skipifsilent
 ; The app's self-update runs this setup with /reopen=yes and closes; this starts it again.
 Filename: "{app}\LocalClip.exe"; Parameters: "--updated"; Flags: nowait; Check: Reopen
@@ -45,6 +45,14 @@ Filename: "{app}\LocalClip.exe"; Parameters: "--updated"; Flags: nowait; Check: 
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{localappdata}\LocalClip\Close LocalClip.ps1"""; Flags: runhidden; RunOnceId: "StopLocalClip"
 
 [Code]
+// install.ps1's path inside '...' for PowerShell, which reads '' as one quote: a Windows user called O'Brien
+// has a ' in {tmp}, and the unescaped path stopped the install before it began.
+function InstallScript(Param: String): String;
+begin
+  Result := ExpandConstant('{tmp}\install.ps1');
+  StringChangeEx(Result, '''', '''''', True);
+end;
+
 function Reopen: Boolean;
 begin
   Result := WizardSilent and (ExpandConstant('{param:reopen|no}') = 'yes');

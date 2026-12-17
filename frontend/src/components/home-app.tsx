@@ -172,6 +172,20 @@ export default function HomeApp() {
       .catch((error) => console.error("Failed to load caption templates:", error));
   }, []);
 
+  // Settings > Caption defaults. A value still at the built-in default leaves the caption template's own look.
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    fetch("/api/preferences")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((saved) => {
+        if (!saved) return;
+        if (saved.fontFamily && saved.fontFamily !== "TikTokSans-Regular") setFontFamily(saved.fontFamily);
+        if (saved.fontSize && saved.fontSize !== 24) setFontSize(saved.fontSize);
+        if (saved.fontColor && saved.fontColor.toUpperCase() !== "#FFFFFF") setFontColor(saved.fontColor);
+      })
+      .catch(() => {});
+  }, [session?.user?.id]);
+
   useEffect(() => {
     if (!session?.user?.id) return;
     fetchGenerations()
@@ -259,7 +273,8 @@ export default function HomeApp() {
     const fontOptions = buildFontOptionsPayload(fontFamily, fontSize, fontColor);
 
     try {
-      let videoUrl = url.trim();
+      // "twitch.tv/videos/123" copied without https:// is still a link (the backend only matches full URLs).
+      let videoUrl = url.trim().replace(/^(?!https?:\/\/)(?=[\w.-]+\.[a-z]{2,}\/)/i, "https://");
       const normalizedPauseThreshold = Number.isFinite(Number(pauseThresholdMs))
         ? Math.max(250, Math.min(3000, Math.round(Number(pauseThresholdMs))))
         : 700;
@@ -435,7 +450,8 @@ export default function HomeApp() {
                     <input
                       id="youtube-url"
                       ref={urlInputRef}
-                      type="url"
+                      type="text"
+                      inputMode="url"
                       autoFocus
                       autoComplete="off"
                       placeholder="Paste a Twitch, Kick or YouTube link, or drop a video file"

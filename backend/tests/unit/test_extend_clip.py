@@ -59,5 +59,5 @@ async def test_raw_download_renders_source_without_captions(isolated_clip_edits,
     monkeypatch.setattr(clip_service, "create_optimized_clip", render)
     clip = {"filename": "c1.mp4", "file_path": str(tmp_path / "c1.mp4"), "start_time": "00:10", "end_time": "00:40"}
     out = await service.render_raw_clip("task", clip)
-    assert out.name == "c1_raw.mp4" and out.read_bytes() == b"raw"
+    assert out.name.startswith("c1_raw_") and out.read_bytes() == b"raw"
     assert seen["output_format"] == "original" and not seen["add_subtitles"] and seen["hook_title"] is None

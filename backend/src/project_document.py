@@ -293,14 +293,17 @@ def write_chunk_ass(path: Path, document: ProjectDocument, words: list[dict], c0
         tags = _ass_time_tags(clip, a, b)
         if opacity < 1:
             tags += f"\\alpha&H{int(round((1 - opacity) * 255)):02X}&"
-        for row, text in enumerate(clip.text.content.splitlines()):
-            rows = len(clip.text.content.splitlines())
+        # split("\n") like the preview: a trailing Enter is an empty last row there, so the text sits higher.
+        rows = clip.text.content.split("\n")
+        for row, text in enumerate(rows):
+            if not text.split():
+                continue  # an empty row only takes room, as in the preview (a box drawn round nothing shows)
             em = style.size * width / 1080
             lines.append(
                 ass_event(
                     style, width, height, a - c0, b - c0,
-                    y + (row - (rows - 1) / 2) * em * 1.2 / height,
-                    [{"text": word} for word in text.split()] or [{"text": " "}],
+                    y + (row - (len(rows) - 1) / 2) * em * 1.2 / height,
+                    [{"text": word} for word in text.split()],
                     lambda i: False, x=x, name=name, tags=tags,
                 )
             )
@@ -507,17 +510,19 @@ def chunk_command(
                     "format=yuva420p",
                 ]
                 filters.append(",".join(chain) + f"[{label}s]")
-                op = _key_expr(clip, "opacity", t0, "T")
-                # ponytail: geq is slow, but only clips with animated opacity pay for it.
-                filters.append(
-                    f"[{label}s]geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='alpha(X,Y)*({op})'[{label}o]"
-                    if any(k.opacity < 1 for k in clip.keys)
-                    else f"[{label}s]null[{label}o]"
-                )
                 filters.append(
                     f"color=c=black@0:s={W}x{H}:r={fps:.5f},format=yuva420p[{label}b];"
-                    f"[{label}b][{label}o]overlay=x='{W}*({_key_expr(clip, 'x', t0)})-w/2':"
-                    f"y='{H}*({_key_expr(clip, 'y', t0)})-h/2':shortest=1:format=auto,format={fmt}[{label}p]"
+                    f"[{label}b][{label}s]overlay=x='{W}*({_key_expr(clip, 'x', t0)})-w/2':"
+                    f"y='{H}*({_key_expr(clip, 'y', t0)})-h/2':shortest=1:format=auto,format={fmt}[{label}o]"
+                )
+                op = _key_expr(clip, "opacity", t0, "T")
+                # On the whole frame, after the overlay: geq keeps the size of its first frame, so before it a
+                # picture growing with its keyframes was cut to its starting size.
+                # ponytail: geq is slow, but only clips with animated opacity pay for it.
+                filters.append(
+                    f"[{label}o]geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='alpha(X,Y)*({op})'[{label}p]"
+                    if any(k.opacity < 1 for k in clip.keys)
+                    else f"[{label}o]null[{label}p]"
                 )
                 chain = [f"[{label}p]null"]
             else:
@@ -580,7 +585,9 @@ def chunk_command(
         + inputs
         + ["-filter_complex", ";".join(filters), "-map", "[outv]", "-map", "[outa]"]
         + encode
-        + ["-frames:v", str(frames(D)), "-c:a", "pcm_s16le", "-ar", "48000", output]
+        # No -frames:v: the filters already give exactly the chunk's frames, and ffmpeg stopping at a frame
+        # count drops the sound still queued behind them, which shifts every later chunk's sound early.
+        + ["-c:a", "pcm_s16le", "-ar", "48000", output]
     )
 
 

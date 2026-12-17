@@ -20,3 +20,10 @@ def test_report_has_this_run_and_earlier_runs_without_the_user_name_or_secrets(m
     assert "earlier failure" in report and "earlier run 20261124-180000" in report
     assert "claude-code:sonnet" in report
     assert len(report) <= problem_report.MAX_CHARS
+
+
+def test_redact_hides_bearer_tokens_and_the_home_folder_in_any_case():
+    home = str(Path.home())
+    text = problem_report.redact(f'Authorization: Bearer abc123 {{"authorization": "Bearer xyz789"}} {home.upper()}\\x')
+    assert "abc123" not in text and "xyz789" not in text, text
+    assert home.upper() not in text and "~\\x" in text

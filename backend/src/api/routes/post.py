@@ -30,7 +30,9 @@ EXPORT_ROOT = Path.home() / "Videos" / "LocalClip"  # ponytail: fixed place, a s
 def safe_name(text: str, fallback: str) -> str:
     """A file or folder name Windows accepts."""
     cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", text or "")
-    return " ".join(cleaned.split())[:80].rstrip(". ") or fallback
+    name = " ".join(cleaned.split())[:80].rstrip(". ") or fallback
+    # Windows can't make a folder called CON, NUL, COM1... (a stream titled "Con" failed every export).
+    return f"_{name}" if re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?", name) else name
 
 
 def export_folder(task: dict) -> Path:
@@ -43,10 +45,12 @@ def export_name(clip: dict, preset: str) -> str:
     return f"{int(clip.get('clip_order') or 0):02d} {title}{suffix}.mp4"
 
 
-def open_in_explorer(*args: str) -> bool:
+def open_in_explorer(path: Path, select: bool = False) -> bool:
     if os.name != "nt":
         return False
-    subprocess.Popen(["explorer", *args])
+    # One string, not a list: Python quotes "/select,C:\Users\Jo Smith\..." whole when it has a space, and
+    # Explorer then opens Documents instead. Windows paths can't contain quotes.
+    subprocess.Popen(f'explorer {"/select," if select else ""}"{path}"')
     return True
 
 
@@ -107,7 +111,7 @@ async def reveal_clip(task_id: str, clip_id: str, request: Request,
         raise HTTPException(status_code=404, detail="Clip file not found")
     path = Path(clip["file_path"]).resolve()
     remember("kept", clip)
-    return {"revealed": open_in_explorer(f"/select,{path}"), "path": str(path)}
+    return {"revealed": open_in_explorer(path, select=True), "path": str(path)}
 
 
 @router.post("/{task_id}/clips/{clip_id}/export-to-folder")
@@ -121,7 +125,10 @@ async def export_clip_to_folder(task_id: str, clip_id: str, request: Request, pr
     if not source.exists():
         raise HTTPException(status_code=404, detail="Clip file not found")
     if preset == "raw":
-        source = await TaskService(db).render_raw_clip(task_id, clip)
+        try:
+            source = await TaskService(db).render_raw_clip(task_id, clip)
+        except ValueError as exc:  # e.g. the full video was deleted to save space
+            raise HTTPException(status_code=400, detail=str(exc))
     else:
         await db.close()  # not held through the encode, as in export_clip
         if preset != "original":
@@ -132,6 +139,9 @@ async def export_clip_to_folder(task_id: str, clip_id: str, request: Request, pr
         await run_in_thread(shutil.copyfile, source, target)
     except OSError as exc:  # Windows: the old copy is open in a player or mid-upload
         raise HTTPException(status_code=409, detail=f"Could not write {target.name}: {exc.strerror or exc}")
+    finally:
+        if preset != "original":  # a one-off render in TEMP_DIR/exports
+            source.unlink(missing_ok=True)
     remember("kept", clip)
     return {"folder": str(target.parent), "path": str(target)}
 
@@ -144,4 +154,4 @@ async def open_export_folder(task_id: str, request: Request, db: AsyncSession = 
     folder = export_folder(task)
     if not folder.is_dir():
         raise HTTPException(status_code=404, detail="Nothing has been exported yet")
-    return {"opened": open_in_explorer(str(folder)), "folder": str(folder)}
+    return {"opened": open_in_explorer(folder), "folder": str(folder)}

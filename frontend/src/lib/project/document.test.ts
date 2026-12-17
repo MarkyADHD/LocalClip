@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addAssetClip,
   applyEdits,
+  chapterText,
   clipEnd,
   cutRanges,
   cutSavings,
@@ -127,6 +128,26 @@ describe("project document", () => {
     // The chapter after the cut moved with the video; the text before it stayed.
     expect(next.chapters[1].time).toBeCloseTo(20);
     expect(next.clips.find((c) => c.text)).toMatchObject({ start: 2, duration: 3, text: { content: "Hi" } });
+  });
+
+  it("keeps the 0:00 chapter when the first words are cut, and writes chapters YouTube accepts", () => {
+    const withChapters = {
+      ...doc,
+      chapters: [
+        { time: 0, title: "Intro" },
+        { time: 30, title: "Gone" },
+        { time: 40, title: "Fight" },
+        { time: 45, title: "Too close" },
+      ],
+    };
+    let next = cutSource(withChapters, "vid", 0, 3);
+    next = cutSource(next, "vid", 30, 40); // "Gone" was 30-40 on the source, now 27-37 on the timeline
+    expect(next.chapters).toEqual([
+      { time: 0, title: "Intro" },
+      { time: 27, title: "Fight" },
+      { time: 32, title: "Too close" },
+    ]);
+    expect(chapterText([{ time: 2, title: "Intro" }, ...next.chapters.slice(1)])).toBe("0:00 Intro\n0:27 Fight");
   });
 
   it("rewrites and deletes caption words without cutting the video", () => {

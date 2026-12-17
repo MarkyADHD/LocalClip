@@ -61,7 +61,7 @@ import Link from "next/link";
 import { ClipTile, ClipFocus, ProcessingPanel, EmptyState } from "@/components/app/clip-wall";
 import { PostClipDialog } from "@/components/post-clip";
 import { BatchExportBar } from "@/components/batch-export";
-import { timeAgo } from "@/lib/generations";
+import { errorBody, timeAgo } from "@/lib/generations";
 import { cn } from "@/lib/utils";
 import { FontSelectOption, type FontOption } from "@/components/font-select-option";
 
@@ -159,7 +159,8 @@ export default function TaskPage() {
   const [billingSummary] = useBillingSummary(Boolean(session?.user?.id));
   const [upgradeReason, setUpgradeReason] = useState<UpgradeReason | null>(null);
   const [sortBy, setSortBy] = useState<"score" | "timeline">("score");
-  const [focusIndex, setFocusIndex] = useState<number | null>(null);
+  // By id, not position: a clip that renders while one is open re-sorts the list, and the preview must stay put.
+  const [focusId, setFocusId] = useState<string | null>(null);
 
   const taskApiUrl = "/api/tasks";
 
@@ -401,14 +402,20 @@ export default function TaskPage() {
 
   const handleExtendClip = (clipId: string, before: number, after: number) =>
     runAction(clipId, async () => {
-      const response = await fetch(`${taskApiUrl}/${params.id}/clips/${clipId}/extend`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ before, after }),
-      });
-      if (!response.ok) throw new Error(await buildSupportError(response, "Failed to extend clip"));
-      await fetchTaskStatus(0, 0, true);
-      toast.success(before ? "Added 30s before" : "Added 30s after");
+      // The clip is re-rendered from the full video while the request waits: say so, it can take a minute.
+      const working = toast.loading(before ? "Adding 30s before, re-rendering the clip…" : "Adding 30s after, re-rendering the clip…");
+      try {
+        const response = await fetch(`${taskApiUrl}/${params.id}/clips/${clipId}/extend`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ before, after }),
+        });
+        if (!response.ok) throw new Error(await buildSupportError(response, "Failed to extend clip"));
+        await fetchTaskStatus(0, 0, true);
+        toast.success(before ? "Added 30s before" : "Added 30s after");
+      } finally {
+        toast.dismiss(working);
+      }
     });
 
   const handleDeleteClip = async (clipId: string) => {
@@ -420,7 +427,7 @@ export default function TaskPage() {
       });
 
       if (response.ok) {
-        setClips(clips.filter((clip) => clip.id !== clipId));
+        setClips((current) => current.filter((clip) => clip.id !== clipId));
         setDeletingClipId(null);
       } else {
         toast.error(await buildSupportError(response, "Failed to delete clip"));
@@ -539,12 +546,13 @@ export default function TaskPage() {
   const sortedClips = sortBy === "score"
     ? [...clips].sort((a, b) => (b.virality_score ?? 0) - (a.virality_score ?? 0) || a.clip_order - b.clip_order)
     : clips;
-  const focusedClip = focusIndex !== null ? sortedClips[focusIndex] : null;
+  const focusIndex = sortedClips.findIndex((clip) => clip.id === focusId);
+  const focusedClip = focusIndex >= 0 ? sortedClips[focusIndex] : null;
   const selectedClips = clips.filter((clip) => selectedIds.has(clip.id)); // clip order; drops deleted clips
   const bestScore = clips.reduce((best, clip) => Math.max(best, clip.virality_score || 0), 0);
   const totalSeconds = clips.reduce((sum, clip) => sum + (clip.duration || 0), 0);
 
-  const renderTile = (clip: Clip, index: number) => (
+  const renderTile = (clip: Clip) => (
     <ClipTile
       key={clip.id}
       clip={clip}
@@ -557,7 +565,7 @@ export default function TaskPage() {
         if (selected) next.add(clip.id); else next.delete(clip.id);
         return next;
       })}
-      onOpen={() => setFocusIndex(index)}
+      onOpen={() => setFocusId(clip.id)}
       onDownload={() => handleDownloadClip(clip)}
       onPost={() => setPostingClip(clip)}
       onDelete={() => setDeletingClipId(clip.id)}
@@ -566,14 +574,15 @@ export default function TaskPage() {
   );
 
   return (
-    <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8 md:py-8">
+    <main className={cn("mx-auto w-full max-w-7xl px-4 py-6 sm:px-8 md:py-8", selectedClips.length > 0 && "pb-24 md:pb-24")}>
       <Link href="/list" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-3.5" />Library
       </Link>
 
       {task && (
-        <header className="mt-3 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="min-w-0 flex-1">
+        <header className="mt-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+          {/* A long stream title takes the full width and the buttons wrap below it, instead of squeezing it to a column. */}
+          <div className="min-w-0 flex-[1_1_28rem]">
             {isEditing ? (
               <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); void handleEditTitle(); }}>
                 <Input
@@ -660,7 +669,7 @@ export default function TaskPage() {
             {task.status === "completed" && task.long_form == null && (
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button size="sm" variant="outline" disabled={pendingAction !== null}>
+                  <Button size="sm" variant="outline" disabled={pendingAction !== null} aria-label="Find more clips">
                     <RotateCcw className="size-4" /><span className="hidden sm:inline">Find more clips</span>
                   </Button>
                 </PopoverTrigger>
@@ -687,7 +696,7 @@ export default function TaskPage() {
             )}
             {task.status === "completed" && clips.length > 0 && (
               <>
-                <Button size="sm" variant="outline" onClick={() => setSettingsSheetOpen(true)}>
+                <Button size="sm" variant="outline" onClick={() => setSettingsSheetOpen(true)} aria-label="Restyle">
                   <Settings2 className="size-4" /><span className="hidden sm:inline">Restyle</span>
                 </Button>
                 <Button size="sm" asChild className="bg-brand text-brand-foreground hover:bg-brand/90">
@@ -698,7 +707,7 @@ export default function TaskPage() {
             {task.status === "completed" && !!task.source_bytes && (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button size="sm" variant="outline" disabled={pendingAction !== null} onClick={() => setShowDeleteSourceDialog(true)}>
+                  <Button size="sm" variant="outline" disabled={pendingAction !== null} onClick={() => setShowDeleteSourceDialog(true)} aria-label={`Delete full video, ${formatGb(task.source_bytes)}`}>
                     <HardDrive className="size-4" /><span className="hidden sm:inline">Delete full video</span><span className="tabular-nums text-muted-foreground">{formatGb(task.source_bytes)}</span>
                   </Button>
                 </TooltipTrigger>
@@ -734,10 +743,18 @@ export default function TaskPage() {
         ) : task.status === "cancelled" && clips.length === 0 ? (
           <EmptyState icon={<PauseCircle className="size-7" />} title="Generation cancelled" body="Resume this generation when you are ready to continue." />
         ) : task.status === "error" ? (
-          <EmptyState tone="error" icon={<AlertCircle className="size-7" />} title="This one hit a problem" body={`${progressMessage || task.progress_message || "There was an error processing your video."} Resume to retry from where it stopped, or try another video.`}>
-            <Button asChild variant="outline"><Link href="/"><ArrowLeft className="size-4" />Back to home</Link></Button>
-            <Button asChild variant="ghost"><Link href="/settings#help">Report this problem</Link></Button>
-          </EmptyState>
+          <div className="space-y-8">
+            <EmptyState tone="error" icon={<AlertCircle className="size-7" />} title="This one hit a problem" body={errorBody(progressMessage || task.progress_message || "")}>
+              <Button asChild variant="outline"><Link href="/"><ArrowLeft className="size-4" />Back to home</Link></Button>
+              <Button asChild variant="ghost"><Link href="/settings#help">Report this problem</Link></Button>
+            </EmptyState>
+            {/* Clips that rendered before the failure stay downloadable. */}
+            {clips.length > 0 && (
+              <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                {sortedClips.map(renderTile)}
+              </div>
+            )}
+          </div>
         ) : task.project_id && clips.length === 0 ? (
           <EmptyState icon={<Film className="size-7" />} title="Your long video is ready" body={progressMessage || task.progress_message || "The best scenes are on the timeline."}>
             <Button asChild><Link href={`/projects/${task.project_id}`}><Film className="size-4" />Open in video editor</Link></Button>
@@ -784,15 +801,15 @@ export default function TaskPage() {
         clip={focusedClip}
         taskId={task?.id ?? String(params.id)}
         twitchVod={/twitch\.tv\/(?:[^/]+\/)?videos?\/\d+/i.test(task?.source_url ?? "")}
-        index={focusIndex ?? 0}
+        index={Math.max(focusIndex, 0)}
         total={sortedClips.length}
         busy={focusedClip ? pendingAction === focusedClip.id : false}
         editable={task?.status === "completed"}
-        onNavigate={(delta) => setFocusIndex((i) => (i === null ? i : (i + delta + sortedClips.length) % sortedClips.length))}
-        onClose={() => setFocusIndex(null)}
+        onNavigate={(delta) => { if (focusIndex >= 0) setFocusId(sortedClips[(focusIndex + delta + sortedClips.length) % sortedClips.length].id); }}
+        onClose={() => setFocusId(null)}
         onDownload={() => focusedClip && handleDownloadClip(focusedClip)}
-        onPost={() => { if (focusedClip) { setPostingClip(focusedClip); setFocusIndex(null); } }}
-        onDelete={() => { if (focusedClip) { setDeletingClipId(focusedClip.id); setFocusIndex(null); } }}
+        onPost={() => { if (focusedClip) { setPostingClip(focusedClip); setFocusId(null); } }}
+        onDelete={() => { if (focusedClip) { setDeletingClipId(focusedClip.id); setFocusId(null); } }}
         onExtend={(before, after) => focusedClip && handleExtendClip(focusedClip.id, before, after)}
         hookTypeLabel={getHookTypeLabel}
       />

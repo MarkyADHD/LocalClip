@@ -12,7 +12,7 @@ import tempfile
 import uuid
 
 from .caption_templates import get_template
-from .media.ffmpeg import ffmpeg_escape_filter_path
+from .media.ffmpeg import concat_list, ffmpeg_escape_filter_path
 from .video_utils import (
     ass_fonts_dir,
     build_assemblyai_ass_subtitles,
@@ -134,7 +134,9 @@ def _ass_color(hex_color: str) -> str:
 
 
 def _escape_ass_text(value: str) -> str:
-    return value.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
+    from .media.captions import escape_ass_text
+
+    return escape_ass_text(value)
 
 
 def _escape_filter_path(path: Path) -> str:
@@ -217,9 +219,7 @@ def merge_clip_files(paths: Iterable[Path], output_dir: Path) -> Path:
         "w", suffix=".txt", prefix="localclip_concat_", delete=False
     ) as handle:
         list_path = Path(handle.name)
-        for path in input_paths:
-            escaped = str(path).replace("'", "'\\''")
-            handle.write(f"file '{escaped}'\n")
+        handle.write(concat_list(input_paths))
 
     try:
         _run(

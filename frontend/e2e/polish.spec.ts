@@ -37,6 +37,24 @@ test("generation list refreshes active jobs without losing selection", async ({ 
 
 
 
+test("select all under a filter only deletes the videos that filter shows", async ({ page }) => {
+  const failed = { ...generation, id: "failed", source_title: "Failed stream", status: "error" };
+  await page.route(/\/api\/tasks\/?$/, (route) => route.fulfill({ json: { tasks: [generation, failed] } }));
+  const deleted: string[] = [];
+  await page.route(/\/api\/tasks\/(one|failed)$/, (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    deleted.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("/list");
+  await page.getByRole("tab", { name: /Needs attention/ }).click();
+  await page.getByLabel("Select all generations").check();
+  await expect(page.getByText("1 of 1 selected")).toBeVisible();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await expect.poll(() => deleted).toEqual(["/api/tasks/failed"]);
+});
+
 test("task completion retries a transient clip-read failure", async ({ page }) => {
   let taskReads = 0;
   let clipReads = 0;
@@ -277,6 +295,15 @@ test("ticked clips are exported to one folder with their captions ready", async 
   await expect(page.getByRole("region", { name: "Selected clips" })).toBeHidden();
 });
 
+test("on a phone the Export bar sits above the tab bar", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/tasks/one");
+  await page.getByRole("checkbox", { name: /^Select / }).check();
+  const bar = await page.getByRole("region", { name: "Selected clips" }).boundingBox();
+  const tabs = await page.getByRole("navigation", { name: "Mobile navigation" }).boundingBox();
+  expect(bar!.y + bar!.height).toBeLessThanOrEqual(tabs!.y);
+});
+
 test("the clip request box goes with a new generation and with Find more clips", async ({ page }) => {
   const sent: Record<string, unknown>[] = [];
   await page.route("**/api/tasks/billing-summary", route => route.fulfill({ json: { monetization_enabled: false } }));
@@ -295,6 +322,58 @@ test("the clip request box goes with a new generation and with Find more clips",
   await page.screenshot({ path: "test-results/clip-request-find-more.png" });
   await page.getByRole("button", { name: /find more clips/i }).last().click();
   await expect.poll(() => sent[1]?.clip_request).toBe("rage moments");
+});
+
+test("Settings caption defaults go with a new generation", async ({ page }) => {
+  const sent: Record<string, unknown>[] = [];
+  await page.route("**/api/tasks/billing-summary", route => route.fulfill({ json: { monetization_enabled: false } }));
+  await page.route("**/api/preferences", route => route.fulfill({ json: { fontFamily: "Inter", fontSize: 40, fontColor: "#FFD700", notifyOnCompletion: true } }));
+  await page.route("**/api/tasks/create", route => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 500, json: { detail: "stop here" } }); });
+  await page.goto("/");
+  await page.getByLabel("Video link").fill("https://www.twitch.tv/videos/123");
+  await page.getByRole("button", { name: /get clips/i }).click();
+  await expect.poll(() => sent[0]?.font_options).toEqual({ font_family: "Inter", font_size: 40, font_color: "#FFD700" });
+});
+
+test("a link pasted without https:// still starts clipping", async ({ page }) => {
+  const sent: { source?: { url?: string } }[] = [];
+  await page.route("**/api/tasks/billing-summary", route => route.fulfill({ json: { monetization_enabled: false } }));
+  await page.route("**/api/tasks/create", route => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 500, json: { detail: "stop here" } }); });
+  await page.goto("/");
+  await page.getByLabel("Video link").fill("twitch.tv/videos/123");
+  await page.getByRole("button", { name: /get clips/i }).click();
+  await expect.poll(() => sent[0]?.source?.url).toBe("https://twitch.tv/videos/123");
+});
+
+test("clips made before a failure stay on the page", async ({ page }) => {
+  await page.route("**/api/tasks/one", route => route.fulfill({ json: { ...generation, status: "error", progress_message: "LocalClip was closed while this was clipping." } }));
+  await page.goto("/tasks/one");
+  await expect(page.getByRole("heading", { name: "This one hit a problem" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Download / })).toBeVisible();
+});
+
+test("the open clip stays open when a better clip renders meanwhile", async ({ page }) => {
+  let reads = 0;
+  const later = { ...clip, id: "later", clip_order: 2, hook_title: "Even better", virality_score: 99 };
+  await page.route("**/api/tasks/one", route => route.fulfill({ json: { ...generation, status: "processing" } }));
+  await page.route("**/api/tasks/one/clips", route => route.fulfill({ json: { clips: ++reads < 3 ? [clip] : [clip, later] } }));
+  await page.route("**/api/tasks/one/progress", route => route.fulfill({ status: 503 }));
+  await page.goto("/tasks/one");
+  await page.getByRole("button", { name: /^Preview / }).first().click();
+  const title = page.getByRole("dialog").getByRole("heading").first();
+  const first = await title.textContent();
+  await expect(page.getByRole("dialog")).toContainText("Clip 2 of 2", { timeout: 15_000 });
+  await expect(title).toHaveText(first!);
+});
+
+test("Report this problem on a failed video opens Settings at Help", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.route("**/api/tasks/billing-summary", route => route.fulfill({ json: { monetization_enabled: false } }));
+  await page.route("**/api/preferences", route => route.fulfill({ json: { fontFamily: "TikTokSans-Regular", fontSize: 24, fontColor: "#FFFFFF", notifyOnCompletion: true } }));
+  await page.route("**/api/tasks/one", route => route.fulfill({ json: { ...generation, status: "error", progress_message: "Download failed" } }));
+  await page.goto("/tasks/one");
+  await page.getByRole("link", { name: "Report this problem" }).click();
+  await expect(page.getByRole("button", { name: /report a problem/i })).toBeInViewport();
 });
 
 test("a clip from a Twitch VOD can be clipped on Twitch, logging in first", async ({ page }) => {

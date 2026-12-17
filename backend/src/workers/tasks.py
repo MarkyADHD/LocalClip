@@ -131,13 +131,13 @@ from ..services.editor_service import prepare_editor, export_editor, combine_edi
 from ..services.project_service import prepare_asset, transcribe_asset, export_project, remove_music
 
 async def cleanup_old_sources(ctx: Dict[str, Any]) -> int:
-    """Free disk space: drop Twitch/Kick downloads older than SOURCE_KEEP_DAYS."""
+    """Free disk space: drop Twitch/Kick downloads older than SOURCE_KEEP_DAYS and clip files no clip uses."""
     from ..config import get_config
     from ..database import AsyncSessionLocal
-    from ..services.task_service import delete_old_stream_downloads
+    from ..services.task_service import delete_old_stream_downloads, delete_orphan_clip_files
 
     async with AsyncSessionLocal() as db:
-        return await delete_old_stream_downloads(db, get_config())
+        return await delete_old_stream_downloads(db, get_config()) + await delete_orphan_clip_files(db, get_config())
 
 
 INTERRUPTED_MESSAGE = "LocalClip was closed before this finished."

@@ -7,6 +7,7 @@ never modified. A file lock and revision check protect concurrent API workers.
 from __future__ import annotations
 
 from contextlib import contextmanager
+from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 import hashlib
@@ -38,7 +39,7 @@ class Segment(Model):
 
     @model_validator(mode="after")
     def ordered(self):
-        if self.end - self.start < 0.04:
+        if self.end - self.start < 0.04 - 1e-9:  # the editor trims to exactly 0.04, give or take float error
             raise ValueError("Each segment must be at least one frame long")
         return self
 
@@ -141,8 +142,9 @@ class Region(Model):
 
     x: float = Field(default=0, ge=0, le=1)
     y: float = Field(default=0.6, ge=0, le=1)
-    w: float = Field(default=0.3, ge=0.05, le=1)
-    h: float = Field(default=0.4, ge=0.05, le=1)
+    # MIN_CAM in inspector.tsx; a box dragged to it can come out a float hair under 0.05.
+    w: float = Field(default=0.3, ge=0.05 - 1e-9, le=1)
+    h: float = Field(default=0.4, ge=0.05 - 1e-9, le=1)
 
 
 class Framing(Model):
@@ -342,22 +344,65 @@ def caption_groups(words: list[dict], count: int):
     return groups
 
 
-def _em_scale(font_path) -> float:
-    """libass sizes a font by its line height (OS/2 win ascent + descent); the preview's canvas sizes
-    it by the em square. This factor makes an ASS Fontsize draw glyphs as large as the preview does."""
+@lru_cache(maxsize=32)
+def _font_metrics(font_path: str) -> tuple[int, int, int, int, int, dict[int, int]]:
+    """(units per em, OS/2 win ascent, win descent, hhea ascent, hhea descent (negative), {code point: advance width})
+    of a TrueType/OpenType font. libass lays lines out with the win metrics, the browser with hhea."""
     import struct
 
     try:
         data = Path(font_path).read_bytes()
-        tables = {
-            data[12 + i * 16 : 16 + i * 16]: struct.unpack(">I", data[20 + i * 16 : 24 + i * 16])[0]
-            for i in range(struct.unpack(">H", data[4:6])[0])
-        }
-        units = struct.unpack(">H", data[tables[b"head"] + 18 : tables[b"head"] + 20])[0]
-        ascent, descent = struct.unpack(">HH", data[tables[b"OS/2"] + 74 : tables[b"OS/2"] + 78])
-        return (ascent + descent) / units
+        u16 = lambda at: struct.unpack(">H", data[at : at + 2])[0]  # noqa: E731
+        u32 = lambda at: struct.unpack(">I", data[at : at + 4])[0]  # noqa: E731
+        tables = {data[12 + i * 16 : 16 + i * 16]: u32(20 + i * 16) for i in range(u16(4))}
+        units, os2, hmtx, hhea = u16(tables[b"head"] + 18), tables[b"OS/2"], tables[b"hmtx"], tables[b"hhea"]
+        metrics = u16(hhea + 34)
+        advance = lambda glyph: u16(hmtx + 4 * min(glyph, metrics - 1))  # noqa: E731
+        cmap = tables[b"cmap"]
+        subtables = {(u16(cmap + 4 + i * 8), u16(cmap + 6 + i * 8)): cmap + u32(cmap + 8 + i * 8) for i in range(u16(cmap + 2))}
+        widths: dict[int, int] = {}
+        at = next((subtables[k] for k in ((3, 10), (0, 4), (3, 1), (0, 3)) if k in subtables), None)
+        if at is not None and u16(at) == 12:
+            for g in range(u32(at + 12)):
+                first, last, glyph = struct.unpack(">III", data[at + 16 + g * 12 : at + 28 + g * 12])
+                widths.update((code, advance(glyph + code - first)) for code in range(first, last + 1))
+        elif at is not None and u16(at) == 4:
+            segments = u16(at + 6) // 2
+            ends, starts, deltas, offsets = (at + 14 + n * segments * 2 + (2 if n else 0) for n in range(4))
+            for i in range(segments):
+                first, last, delta, offset = u16(starts + 2 * i), u16(ends + 2 * i), u16(deltas + 2 * i), u16(offsets + 2 * i)
+                for code in range(first, min(last, 0xFFFE) + 1):
+                    glyph = u16(offsets + 2 * i + offset + 2 * (code - first)) if offset else code
+                    if glyph or not offset:
+                        widths[code] = advance((glyph + delta) & 0xFFFF)
+        ascent, descent = struct.unpack(">hh", data[hhea + 4 : hhea + 8])
+        return units, u16(os2 + 74), u16(os2 + 76), ascent, descent, widths
     except Exception:  # not a plain TrueType/OpenType file: keep libass's own sizing
-        return 1.0
+        return 1000, 800, 200, 800, -200, {}
+
+
+def _em_scale(font_path) -> float:
+    """libass sizes a font by its line height (OS/2 win ascent + descent); the preview's canvas sizes
+    it by the em square. This factor makes an ASS Fontsize draw glyphs as large as the preview does."""
+    units, win_ascent, win_descent, *_ = _font_metrics(str(font_path))
+    return (win_ascent + win_descent) / units
+
+
+def wrap_words(texts: list[str], font_path, em: float, limit: float) -> list[tuple[list[int], float]]:
+    """(word indexes, width in pixels) per line, filled up to `limit` wide: the same greedy wrap as drawWords in render.ts.
+
+    ponytail: advance widths without kerning; a line within a few pixels of the limit may break differently.
+    """
+    units, *_, widths = _font_metrics(str(font_path)) if font_path else (1000, 0, 0, 0, 0, {})
+    width = lambda text: sum(widths.get(ord(c), units * 0.6) for c in text) * em / units  # noqa: E731
+    space, lines, line, used = width(" "), [], [], 0.0
+    for index, text in enumerate(texts):
+        if line and used + space + width(text) > limit:
+            lines.append((line, used))
+            line, used = [], 0.0
+        used += width(text) + (space if line else 0)
+        line.append(index)
+    return lines + [(line, used)] if line else lines
 
 
 TITLE_Y = 0.14  # where the hook title sits; same in render.ts
@@ -466,12 +511,12 @@ def ass_header(style: CaptionStyle, width: int, height: int, name: str = "Defaul
 ScriptType: v4.00+
 PlayResX: {width}
 PlayResY: {height}
-WrapStyle: 0
+WrapStyle: 2
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 """
-    line = f"Style: {name},{font},{size},{_ass_color(style.color)},&H000000FF,&H00101010,&H80101010,0,0,0,0,100,100,0,0,{3 if style.background else 1},{max(1, em * 0.1) if style.background else em * style.outline / 100},0,5,{int(width * 0.08)},{int(width * 0.08)},0,1\n"
+    line = f"Style: {name},{font},{size},{_ass_color(style.color)},&H000000FF,&H00101010,&H80101010,0,0,0,0,100,100,0,0,1,{0 if style.background else em * style.outline / 100},0,5,{int(width * 0.08)},{int(width * 0.08)},0,1\n"
     return header, line
 
 
@@ -499,22 +544,38 @@ def enter_tags(animation: str, width: int, height: int, x: float, y: float) -> s
 def ass_event(
     style: CaptionStyle, width, height, start, end, y, words, accent, x=0.5, name="Default", tags="", enter="none"
 ):
-    """One Dialogue line: `words` centred on (x, y); accent(i) lights word i; `enter` animates it in."""
+    """Dialogue lines: `words` wrapped and centred on (x, y) like drawWords; accent(i) lights word i; `enter` animates it in."""
     from .clip_editor import _ass_color, _ass_timestamp, _escape_ass_text
+    from .font_registry import find_font_path
 
     def text_of(word):
         text = censor(word["text"]) if word.get("bleep") else word["text"]
-        text = text.upper() if style.uppercase else text
-        return _escape_ass_text(text).replace("\n", " ").replace("\r", " ")
+        return (text.upper() if style.uppercase else text).replace("\n", " ").replace("\r", " ")
 
-    text = " ".join(
-        "{\\c" + _ass_color(style.accent if accent(i) else style.word_color(word)) + "}" + text_of(word)
-        for i, word in enumerate(words)
-    )
-    return (
-        f"Dialogue: 0,{_ass_timestamp(start)},{_ass_timestamp(end)},{name},,0,0,0,,"
-        f"{{{enter_tags(enter, width, height, x, y)}{tags}}}{text}\n"
-    )
+    texts = [text_of(word) for word in words]
+    font_path = find_font_path(style.font)
+    em = style.size * width / 1080
+    # libass centres a line on its win ascent/descent, the canvas on its em box (hhea): move the text by the gap.
+    units, win_ascent, win_descent, ascent, descent, _ = _font_metrics(str(font_path)) if font_path else (1, 0, 0, 1, -1, {})
+    drop = em * ((win_ascent - win_descent) / 2 / units - (ascent / (ascent - descent) - 0.5))
+    # One event per line, so the line breaks and spacing are the preview's, not libass's.
+    rows = wrap_words(texts, font_path, em, width * 0.84)
+    events = []
+    for row, (indexes, total) in enumerate(rows):
+        text = " ".join(
+            "{\\c" + _ass_color(style.accent if accent(i) else style.word_color(words[i])) + "}" + _escape_ass_text(texts[i])
+            for i in indexes
+        )
+        at = height * y + (row - (len(rows) - 1) / 2) * em * 1.2
+        times = f"{_ass_timestamp(start)},{_ass_timestamp(end)},{name},,0,0,0,,"
+        if style.background:  # the preview's box: 0.1 em past the words, 1.2 em tall
+            w, h = round(total + em * 0.2), round(em * 1.2)
+            events.append(
+                f"Dialogue: 0,{times}{{{enter_tags(enter, width, height, x, at / height)}{tags}\\bord0\\shad0\\1c&H101010&\\p1}}"
+                f"m 0 0 l {w} 0 {w} {h} 0 {h}\n"
+            )
+        events.append(f"Dialogue: 1,{times}{{{enter_tags(enter, width, height, x, (at - drop) / height)}{tags}}}{text}\n")
+    return "".join(events)
 
 
 def caption_events(style: CaptionStyle, words: list[dict]):
@@ -550,7 +611,7 @@ def write_ass(path: Path, document: EditDocument, width: int, height: int):
             enter = "none" if id(group) in entered else style.animation
             entered.add(id(group))
             lines.append(ass_event(style, width, height, start, end, style.y, group, accent, enter=enter))
-    path.write_text(header + line + ASS_EVENTS + "".join(lines))
+    path.write_text(header + line + ASS_EVENTS + "".join(lines), encoding="utf-8")
 
 
 def run_render(
@@ -615,6 +676,31 @@ def run_render(
         log_path.unlink(missing_ok=True)
 
 
+def effects_filter(fx: Effects, width: int) -> str:
+    """The preview's CSS filter (brightness, contrast, saturate, blur, hue-rotate in drawLayout) in ffmpeg,
+    with the Filter Effects spec's matrices and the same clamping after each step."""
+    import math
+
+    b, c = fx.brightness / 100, fx.contrast / 100
+    level = f"clip(clip(val*{b},0,255)*{c}+{128 * (1 - c)},0,255)"
+    s, cos, sin = fx.saturation / 100, math.cos(math.radians(fx.hue)), math.sin(math.radians(fx.hue))
+    saturate = [
+        [0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s],
+        [0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s],
+        [0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s],
+    ]
+    hue = [
+        [0.213 + cos * 0.787 - sin * 0.213, 0.715 - cos * 0.715 - sin * 0.715, 0.072 - cos * 0.072 + sin * 0.928],
+        [0.213 - cos * 0.213 + sin * 0.143, 0.715 + cos * 0.285 + sin * 0.140, 0.072 - cos * 0.072 - sin * 0.283],
+        [0.213 - cos * 0.213 - sin * 0.787, 0.715 - cos * 0.715 + sin * 0.715, 0.072 + cos * 0.928 + sin * 0.072],
+    ]
+    mixer = lambda m: "colorchannelmixer=" + ":".join(  # noqa: E731
+        f"{a}{o}={m[i][j]:.5f}" for i, a in enumerate("rgb") for j, o in enumerate("rgb")
+    )
+    chain = f"lutrgb=r='{level}':g='{level}':b='{level}',{mixer(saturate)},{mixer(hue)}"
+    return chain + (f",gblur=sigma={fx.blur * width / 1080}" if fx.blur else "")
+
+
 # ponytail: ffmpeg's motion interpolation is slow and can smear fast action; RIFE if it shows.
 SLOWMO_MODE = os.getenv("SLOWMO_MODE", "mci")  # "blend" is quicker and softer
 
@@ -642,13 +728,7 @@ def render_document(
     sw, sh = _ffprobe_size(source)
     fps = json.loads((directory / "asset.json").read_text())["fps"] if (directory / "asset.json").exists() else 30
     width, height = output_size(document, sw, sh)
-    fx = document.effects
-    # CSS brightness/contrast use RGB multiplication followed by a midpoint shift.
-    gain = fx.brightness / 100 * fx.contrast / 100
-    offset = 128 * (1 - fx.contrast / 100)
-    effects = f"lutrgb=r='clip(val*{gain}+{offset},0,255)':g='clip(val*{gain}+{offset},0,255)':b='clip(val*{gain}+{offset},0,255)',hue=h={fx.hue}:s={fx.saturation / 100}"
-    if fx.blur:
-        effects += f",gblur=sigma={fx.blur * width / 1080}"
+    effects = effects_filter(document.effects, width)
     probe = subprocess.run(
         [
             "ffprobe",

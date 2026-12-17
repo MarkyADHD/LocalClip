@@ -18,6 +18,8 @@ def test_auto_keeps_good_scenes_in_stream_order_without_overlap():
         0,
     )
     assert [(s["start"], s["end"]) for s in picked] == [(100, 400), (600, 900), (900, 1000)]
+    # A scene ending a hair after the one it overlaps adds nothing, and a clip that short could not be built.
+    assert len(select_scenes([scene(0, 100, 80), scene(50, 100.01, 70)], 0)) == 1
 
 
 def test_set_length_takes_the_best_that_fit_and_never_fills_with_downtime():

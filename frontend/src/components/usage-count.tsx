@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -16,7 +17,10 @@ function useSetting(name: string) {
   }, [name]);
   const choose = (next: boolean) => {
     setEnabled(next);
-    void fetch(`/api/${name}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: next }) });
+    // A switch that did not save flips back, so it never shows a setting LocalClip is not using.
+    fetch(`/api/${name}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: next }) })
+      .then((response) => { if (!response.ok) throw new Error(); })
+      .catch(() => { setEnabled(!next); toast.error("Could not save that setting. Is LocalClip still running?"); });
   };
   return [enabled, choose] as const;
 }

@@ -5,6 +5,7 @@ import logging
 import re
 import subprocess
 import tempfile
+import time
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -93,6 +94,9 @@ def download_stream_video(url: str) -> Path:
         merge_output_format="mp4",
         # Twitch serves fMP4 HLS that yt-dlp's native HLS downloader rejects; ffmpeg handles it.
         external_downloader={"m3u8": "ffmpeg"},
+        # ffmpeg skips a segment that fails once (a CDN hiccup) and still exits 0, so the VOD was kept with
+        # seconds missing. Retrying the segment fixes the usual brief failure.
+        external_downloader_args={"ffmpeg_i": ["-seg_max_retry", "10"]},
     )) as ydl:
         ydl.download([url])
     if not target.exists():
@@ -123,10 +127,18 @@ def fetch_chat(video_id: str, duration: float) -> List[Tuple[float, str]]:
             data=json.dumps({"query": query}).encode(),
             headers={"Client-ID": "kimne78kx3ncx6brgo4mv6wki5h1ko", "Content-Type": "application/json"},
         )
-        with urllib.request.urlopen(req, timeout=30) as response:
-            data = json.loads(response.read())
-        if data.get("errors"):
-            raise RuntimeError("Twitch chat: " + "; ".join(str(e.get("message")) for e in data["errors"]))
+        # A long stream takes thousands of pages: one dropped request used to throw all of its chat away.
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(req, timeout=30) as response:
+                    data = json.loads(response.read())
+                if data.get("errors"):
+                    raise RuntimeError("Twitch chat: " + "; ".join(str(e.get("message")) for e in data["errors"]))
+                break
+            except (OSError, ValueError, RuntimeError):
+                if attempt == 2:
+                    raise
+                time.sleep(2 * (attempt + 1))
         edges = ((((data.get("data") or {}).get("video") or {}).get("comments")) or {}).get("edges") or []
         if not edges:
             break
@@ -303,8 +315,10 @@ async def _refresh(auth: dict) -> Optional[dict]:
     if not auth.get("refresh_token"):
         return None
     response = await _oauth("token", grant_type="refresh_token", refresh_token=auth["refresh_token"])
-    if response.status_code != 200:
+    if response.status_code in (400, 401):  # revoked or expired: log in again
         return None
+    if response.status_code != 200:  # Twitch having a bad minute is no reason to throw the login away
+        raise httpx.HTTPError(f"Twitch login refresh failed ({response.status_code})")
     tokens = response.json()
     # Public-client refresh tokens are single use: keep the new one.
     auth.update(access_token=tokens["access_token"], refresh_token=tokens.get("refresh_token"))

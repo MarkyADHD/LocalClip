@@ -11,7 +11,7 @@ import re
 
 import httpx
 from pydantic_ai import Agent, NativeOutput, PromptedOutput
-from pydantic_ai.exceptions import ModelHTTPError
+from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior
 from pydantic_ai.models import Model
 from pydantic_ai.models.ollama import OllamaModel
 from pydantic_ai.models.openrouter import OpenRouterModel
@@ -1763,6 +1763,9 @@ def _validate_segments(
 
             start_seconds = _parse_transcript_timestamp_seconds(segment.start_time)
             end_seconds = _parse_transcript_timestamp_seconds(segment.end_time)
+            if end_seconds < start_seconds:  # swapped by the model; "repairing" it picked some other moment
+                segment.start_time, segment.end_time = segment.end_time, segment.start_time
+                start_seconds, end_seconds = end_seconds, start_seconds
             start_seconds, end_seconds = _snap_segment_bounds(
                 segment, transcript_lines, start_seconds, end_seconds
             )
@@ -2087,6 +2090,14 @@ async def get_most_relevant_parts_by_transcript(
 
         return final_analysis
 
+    except UnexpectedModelBehavior as e:
+        # Small local models often answer in prose instead of the clip list; "Exceeded maximum retries
+        # (2) for output validation" told the user nothing.
+        logger.error(f"Error in transcript analysis: {e}")
+        raise RuntimeError(
+            "Transcript analysis failed: the AI model did not answer with a list of clips. "
+            "Press Resume to try again, or pick a bigger model in Settings > AI model."
+        ) from e
     except Exception as e:
         logger.error(f"Error in transcript analysis: {e}")
         raise RuntimeError(f"Transcript analysis failed: {str(e)}") from e

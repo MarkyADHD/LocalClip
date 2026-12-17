@@ -156,9 +156,11 @@ def hex_to_ass_color(
 
 
 def escape_ass_text(value: str) -> str:
+    # libass has no escape for a backslash (a doubled one shows twice). A word joiner (drawn as nothing)
+    # after it keeps \N, \h or \{ typed in a caption from becoming a line break, a space or a tag.
     return (
         str(value)
-        .replace("\\", "\\\\")
+        .replace("\\", "\\\u2060")
         .replace("{", "\\{")
         .replace("}", "\\}")
         .replace("\n", " ")

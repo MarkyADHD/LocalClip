@@ -263,10 +263,10 @@ Apart from the anonymous user count described below, this program will not trans
 
 What LocalClip does contact, because you asked it to:
 
-- **GitHub**, to download LocalClip and check for updates when it starts, and once to download the auto-blur models (your frames never leave the PC).
+- **GitHub**, to download LocalClip and check for updates when it starts, and once each to download the models that run on your PC: auto-blur, speaker colours and the streamer's voice, laugh/scream detection, and (when you first use them) Remove music and facecam upscaling. Your frames and audio never leave the PC.
 - **Twitch, Kick or YouTube**, to download the video (and Twitch chat replay) for a link you paste.
 - **Your AI model.** With Claude Code, the transcript text of your video is sent to Anthropic under [their privacy policy](https://www.anthropic.com/legal/privacy). With a local model nothing is sent anywhere.
-- **Download servers for its tools** on first start (Python packages, Node, ffmpeg, PostgreSQL, Redis, the Whisper model).
+- **Download servers for its tools** on first start (Python packages, Node, ffmpeg, PostgreSQL, Redis, the Whisper model), and Google Fonts for the app's fonts when it builds the app after an update.
 
 What it sends on its own, so Marky can see how many people use it:
 

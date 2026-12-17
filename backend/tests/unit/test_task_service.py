@@ -938,3 +938,24 @@ async def test_long_form_builds_a_project_instead_of_clips(tmp_path, monkeypatch
         expected_statuses=["processing"],
     )
     assert result["project_id"] == "p" * 32
+
+
+@pytest.mark.asyncio
+async def test_orphan_clip_files_are_deleted_after_a_day(tmp_path):
+    import os
+    import time
+
+    config = Config()
+    config.temp_dir = str(tmp_path)
+    clips = tmp_path / "clips"
+    clips.mkdir()
+    old = time.time() - 2 * 86400
+    for name in ["used.mp4", "used.source_map.json", "gone.mp4", "gone.source_map.json", "rendering.mp4"]:
+        (clips / name).write_bytes(b"xx")
+        if name != "rendering.mp4":
+            os.utime(clips / name, (old, old))
+    db = AsyncMock()
+    db.execute.return_value = [(str(clips / "used.mp4"),)]
+
+    assert await task_service_module.delete_orphan_clip_files(db, config) == 2
+    assert sorted(p.name for p in clips.iterdir()) == ["rendering.mp4", "used.mp4", "used.source_map.json"]

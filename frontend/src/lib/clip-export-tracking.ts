@@ -1,7 +1,7 @@
 "use client";
 
 import { attributionMetadata, getAccountAttribution } from "@/lib/attribution";
-import { track } from "@/lib/datafast";
+import { isDataFastConfigured, track } from "@/lib/datafast";
 
 export type ClipExportSurface = "task" | "editor" | "editor_queue";
 
@@ -14,6 +14,8 @@ export type ClipExportSurface = "task" | "editor" | "editor_queue";
 export async function trackClipExport({ userId, ...details }: { userId: string; surface: ClipExportSurface; format: string }) {
   const accountMetadata = attributionMetadata(getAccountAttribution(userId));
   track("clip_exported", { ...details, ...accountMetadata });
+  // Without analytics (every LocalClip install) there is no attribution route: skip the request that would 404.
+  if (!isDataFastConfigured) return;
 
   try {
     const response = await fetch("/api/attribution/clip-export", { method: "POST", keepalive: true });

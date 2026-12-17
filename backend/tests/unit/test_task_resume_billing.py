@@ -167,3 +167,16 @@ async def test_clip_from_range_queues_one_picked_clip_on_a_finished_task(resume_
     await tasks.clip_from_range("task-1", tasks.ClipRange(start=5985, end=6021), SimpleNamespace(), db=None)
     assert queue.await_args.kwargs["find_more"] is True
     assert tasks._save_task_source_metadata.await_args.args[1]["manual_range"] == [5985, 6021]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("searching, status", [(True, "completed"), (False, "cancelled")])
+async def test_cancelled_search_goes_back_to_its_finished_generation(resume_context, monkeypatch, searching, status):
+    """A cancelled Find more must not leave the task "cancelled": its Resume regenerates and replaces every clip."""
+    task, repo, _billing_guard, _queue, redis = resume_context
+    task["status"] = "processing"
+    redis.setex = AsyncMock()
+    monkeypatch.setattr(tasks, "_load_task_source_metadata", AsyncMock(return_value={"find_more": searching}))
+    await tasks.cancel_task("task-1", SimpleNamespace(), db=None)
+    redis.setex.assert_awaited_once()
+    assert repo.update_task_status.await_args.args[2] == status
