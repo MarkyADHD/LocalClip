@@ -311,7 +311,10 @@ export default function TaskPage() {
   useEffect(() => {
     const was = previousStatus.current;
     previousStatus.current = task?.status;
-    if (!was || !ACTIVE_TASK_STATUSES.includes(was) || task?.status !== "completed") return;
+    if (!was || !ACTIVE_TASK_STATUSES.includes(was)) return;
+    // Cancel says so here, from the status it led to: a cancelled Find more is "Search cancelled", not a cancelled generation.
+    if (task?.status === "cancelled") toast.success("Generation cancelled");
+    if (task?.status !== "completed") return;
     const message = task.progress_message;
     if (message && message !== "Complete!" && task.long_form == null) toast.info(message);
   }, [task?.status, task?.progress_message, task?.long_form]);
@@ -626,7 +629,6 @@ export default function TaskPage() {
                 onClick={() => void runAction("cancel", async () => {
                   await requestAction(`${taskApiUrl}/${task.id}/cancel`, "POST");
                   await fetchTaskStatus();
-                  toast.success("Generation cancelled");
                 })}>
                 Cancel
               </Button>

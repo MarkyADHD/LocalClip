@@ -488,3 +488,31 @@ test("home does not call a library it could not load empty", async ({ page }) =>
   await expect(page.getByText(/Could not load your videos/)).toBeVisible();
   await expect(page.getByText(/make your first batch/)).toHaveCount(0);
 });
+
+test("cancelling a Find more says the search was cancelled, once", async ({ page }) => {
+  let state = { ...generation, status: "processing", progress: 50, progress_message: "Analyzing content with AI..." };
+  await page.route("**/api/tasks/one", (route) => route.fulfill({ json: state }));
+  await page.route("**/api/tasks/one/progress", (route) => route.fulfill({ status: 503 }));
+  await page.route("**/api/tasks/one/cancel", (route) => {
+    state = { ...generation, status: "completed", progress: 100, progress_message: "Search cancelled" };
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("/tasks/one");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("Search cancelled")).toBeVisible();
+  await expect(page.getByText("Generation cancelled")).toHaveCount(0);
+});
+
+test("cancelling a generation says so", async ({ page }) => {
+  let state = { ...generation, status: "processing", progress: 30, progress_message: "Generating transcript..." };
+  await page.route("**/api/tasks/one", (route) => route.fulfill({ json: state }));
+  await page.route("**/api/tasks/one/clips", (route) => route.fulfill({ json: { clips: [] } }));
+  await page.route("**/api/tasks/one/progress", (route) => route.fulfill({ status: 503 }));
+  await page.route("**/api/tasks/one/cancel", (route) => {
+    state = { ...generation, status: "cancelled", progress: 0, progress_message: "Cancelled by user" };
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("/tasks/one");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("Generation cancelled", { exact: true }).first()).toBeVisible();
+});
