@@ -549,3 +549,24 @@ test("a deleted generation's page says it is gone and leads to the Library", asy
   await expect(page.getByRole("link", { name: "Library" }).last()).toHaveAttribute("href", "/list");
   await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
 });
+
+test("switching Streams and Clips quickly never shows streams under Clips", async ({ page }) => {
+  await page.route("**/api/tasks/billing-summary", (route) => route.fulfill({ json: { monetization_enabled: false } }));
+  const vod = { id: "42", title: "ranked grind", url: "https://www.twitch.tv/videos/42", thumbnail: "", duration: "3h2m1s", created_at: "2026-11-20T18:00:00Z", type: "archive" };
+  const twitchClip = { id: "FunnyClip", title: "HE DID IT", url: "https://clips.twitch.tv/FunnyClip", thumbnail: "", duration: 28.4, created_at: "2026-11-21T18:00:00Z", views: 1234, creator: "viewer" };
+  let vodReads = 0;
+  await page.route("**/api/tasks/twitch/vods**", async (route) => {
+    if (++vodReads === 2) await new Promise((resolve) => setTimeout(resolve, 1500)); // Twitch is slow this time
+    await route.fulfill({ json: { configured: true, logged_in: true, name: "Marky", vods: [vod] } });
+  });
+  await page.route("**/api/tasks/twitch/clips**", (route) => route.fulfill({ json: { configured: true, logged_in: true, name: "Marky", clips: [twitchClip] } }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Pick one of your Twitch VODs or clips" }).click();
+  await expect(page.getByText("ranked grind")).toBeVisible();
+  await page.getByRole("tab", { name: "Clips" }).click();
+  await page.getByRole("tab", { name: "Streams" }).click();
+  await page.getByRole("tab", { name: "Clips" }).click();
+  await expect(page.getByText("HE DID IT")).toBeVisible();
+  await page.waitForTimeout(2000);
+  await expect(page.getByText("ranked grind")).toHaveCount(0);
+});
