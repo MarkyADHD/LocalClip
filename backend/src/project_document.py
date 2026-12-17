@@ -580,7 +580,9 @@ def chunk_command(
         + inputs
         + ["-filter_complex", ";".join(filters), "-map", "[outv]", "-map", "[outa]"]
         + encode
-        + ["-frames:v", str(frames(D)), "-c:a", "pcm_s16le", "-ar", "48000", output]
+        # No -frames:v: the filters already give exactly the chunk's frames, and ffmpeg stopping at a frame
+        # count drops the sound still queued behind them, which shifts every later chunk's sound early.
+        + ["-c:a", "pcm_s16le", "-ar", "48000", output]
     )
 
 

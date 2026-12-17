@@ -93,3 +93,37 @@ def test_render_layers_text_captions_and_sound(tmp_path):
     assert (result["width"], result["height"], result["hasAudio"]) == (320, 180, True)
     assert result["duration"] == pytest.approx(4, abs=0.1)
     assert not (exports / "chunks").exists()
+
+
+@needs_ffmpeg
+def test_every_chunk_keeps_all_of_its_sound(tmp_path, monkeypatch):
+    """A chunk whose sound starts late used to lose its last ~40 ms (ffmpeg stopped at -frames:v),
+    so every later chunk's sound ran early by that much: lips out of sync after the first minute."""
+    import src.project_document as project_document
+
+    monkeypatch.setattr(project_document, "CHUNK_SECONDS", 1.0)
+    source = tmp_path / "s.mp4"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=30000/1001:d=6",
+                    "-f", "lavfi", "-i", "sine=440:d=6", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",
+                    "-shortest", str(source)], check=True)
+    directory = tmp_path / "project"
+    folder = directory / "assets" / ("a" * 12)
+    folder.mkdir(parents=True)
+    (folder / "meta.json").write_text(json.dumps({"id": "a" * 12, "path": str(source), "status": "ready", **probe(str(source))}))
+    document = new_document()
+    document.width, document.height, document.fps = 160, 90, 29.97
+    document.clips = [Clip(id="c1", track="v1", asset="a" * 12, start=0.37, duration=3, offset=0.5)]
+    exports = directory / "exports"
+    exports.mkdir()
+    (exports / "request-j.json").write_text(json.dumps({"document": document.model_dump(), "quality": "small"}))
+    monkeypatch.setattr("src.services.project_service.shutil.rmtree", lambda *a, **k: None)
+
+    render_project(directory, "j")
+
+    for chunk in (exports / "chunks").glob("*.mkv"):
+        samples = len(subprocess.run(["ffmpeg", "-v", "error", "-i", str(chunk), "-ac", "1", "-f", "s16le", "-"],
+                                     capture_output=True, check=True).stdout) // 2
+        frames = int(subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v",
+                                     "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", str(chunk)],
+                                    capture_output=True, text=True, check=True).stdout)
+        assert samples == pytest.approx(frames / 29.97 * 48000, abs=2)
