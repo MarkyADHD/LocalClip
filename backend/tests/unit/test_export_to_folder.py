@@ -48,3 +48,22 @@ def test_explorer_gets_the_path_quoted_after_select(monkeypatch):
     post.open_in_explorer(r"C:\Users\Jo Smith\clip.mp4", select=True)
     post.open_in_explorer(r"C:\Users\Jo Smith\Videos")
     assert calls == [r'explorer /select,"C:\Users\Jo Smith\clip.mp4"', r'explorer "C:\Users\Jo Smith\Videos"']
+
+
+async def test_raw_export_without_the_full_video_says_why(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    import pytest
+    from fastapi import HTTPException
+
+    from src.api.routes import post
+
+    clip_file = tmp_path / "clip.mp4"
+    clip_file.write_bytes(b"x")
+    monkeypatch.setattr(post, "owned_clip", AsyncMock(return_value=({"id": "t"}, {"file_path": str(clip_file)})))
+    gone = AsyncMock(side_effect=ValueError("The full video was deleted to save space"))
+    monkeypatch.setattr(post, "TaskService", lambda _db: SimpleNamespace(render_raw_clip=gone))
+    with pytest.raises(HTTPException) as caught:
+        await post.export_clip_to_folder("t", "c", SimpleNamespace(), preset="raw", db=None)
+    assert caught.value.status_code == 400 and "deleted" in caught.value.detail

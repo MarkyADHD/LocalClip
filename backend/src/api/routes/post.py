@@ -125,7 +125,10 @@ async def export_clip_to_folder(task_id: str, clip_id: str, request: Request, pr
     if not source.exists():
         raise HTTPException(status_code=404, detail="Clip file not found")
     if preset == "raw":
-        source = await TaskService(db).render_raw_clip(task_id, clip)
+        try:
+            source = await TaskService(db).render_raw_clip(task_id, clip)
+        except ValueError as exc:  # e.g. the full video was deleted to save space
+            raise HTTPException(status_code=400, detail=str(exc))
     else:
         await db.close()  # not held through the encode, as in export_clip
         if preset != "original":
