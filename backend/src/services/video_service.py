@@ -12,6 +12,7 @@ import json
 import subprocess
 import uuid
 
+from ..repositories.edit_transaction import TaskCancelled
 from ..utils.async_helpers import run_in_thread
 from ..twitch import (
     align_vod_clip, chat_signal_lines, clips_from_vod, download_stream_video, get_stream_source, get_twitch_video_id,
@@ -602,6 +603,8 @@ class VideoService:
                         transcript,
                         chat_lines,
                     )
+                except TaskCancelled:
+                    raise
                 except Exception as exc:
                     logger.warning("Clip signal extraction failed: %s", exc)
                     clip_signals = None

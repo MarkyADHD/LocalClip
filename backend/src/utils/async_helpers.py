@@ -2,6 +2,8 @@
 Helper functions for properly running synchronous operations in async context.
 """
 import asyncio
+import contextvars
+import threading
 from functools import wraps
 from typing import Callable, TypeVar, Any
 import logging
@@ -9,6 +11,19 @@ import logging
 logger = logging.getLogger(__name__)
 
 T = TypeVar('T')
+
+# Set while a generation runs (workers/tasks.py), so Cancel stops ffmpeg and Whisper within a second
+# instead of after every clip that had started; threads from run_in_thread see it too.
+cancel_event: contextvars.ContextVar[threading.Event | None] = contextvars.ContextVar("cancel_event", default=None)
+
+
+def raise_if_cancelled() -> None:
+    event = cancel_event.get()
+    if event is not None and event.is_set():
+        from ..repositories.edit_transaction import TaskCancelled
+
+        raise TaskCancelled()
+
 
 async def run_in_thread(func: Callable[..., T], *args: Any, **kwargs: Any) -> T:
     """
