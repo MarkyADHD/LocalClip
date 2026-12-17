@@ -68,7 +68,7 @@ export function GenerationCard({ generation, selected, onToggle, selectionDisabl
       </Link>
       {selectable && (
         <div className={cn(
-          "absolute left-2 top-2 rounded-md bg-white/90 p-1 shadow-sm backdrop-blur transition-opacity",
+          "absolute left-2 top-2 rounded-md bg-background/90 p-1 shadow-sm backdrop-blur transition-opacity",
           selected ? "opacity-100" : "opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100",
         )}>
           <Checkbox
@@ -76,7 +76,6 @@ export function GenerationCard({ generation, selected, onToggle, selectionDisabl
             onCheckedChange={onToggle}
             disabled={selectionDisabled}
             aria-label={selected ? `Deselect ${generation.source_title}` : `Select ${generation.source_title}`}
-            className="bg-white"
           />
         </div>
       )}
