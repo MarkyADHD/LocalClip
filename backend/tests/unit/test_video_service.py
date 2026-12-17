@@ -172,6 +172,18 @@ async def test_a_picked_range_becomes_the_only_clip_without_asking_the_ai(monkey
     )
     assert result["segments_to_render"][0]["hook_title"] is None  # still clipped, just untitled
 
+    # A range running past the end stops at the end; one starting after it says so.
+    result = await VideoService.process_video_complete(
+        url="upload://source.mp4", source_type="video_url", processing_mode="fast",
+        exclude_ranges=[(0, 30)], manual_range=(6990, 7020),
+    )
+    assert result["segments_to_render"][0]["end_time"] == "116:40"
+    with pytest.raises(ValueError, match="past the end"):
+        await VideoService.process_video_complete(
+            url="upload://source.mp4", source_type="video_url", processing_mode="fast",
+            exclude_ranges=[(0, 30)], manual_range=(7000, 7030),
+        )
+
 
 def test_cut_down_clip_text_is_only_its_parts():
     words = [{"text": w, "start": i * 10_000, "end": i * 10_000 + 500} for i, w in enumerate("a b c d e f".split())]

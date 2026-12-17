@@ -518,6 +518,10 @@ class VideoService:
 
             if imported_clip:
                 manual_range = (0, math.ceil(file_duration or 60))
+            elif manual_range and file_duration:  # a picked range is kept inside the video
+                if manual_range[0] >= file_duration - 1:
+                    raise ValueError("That moment is past the end of the video.")
+                manual_range = (manual_range[0], min(manual_range[1], math.ceil(file_duration)))
 
             # Step 2: Generate transcript
             if should_cancel and await should_cancel():
