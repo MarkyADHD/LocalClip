@@ -65,7 +65,7 @@ Shortcuts: Space or K plays/pauses; arrows step frames; Shift+arrows jump one se
 J/L jump two seconds; Home/End go to the start/end; Ctrl+scroll zooms the timeline;
 I/O set boundaries; S splits; Del removes the selected segment; Ctrl/Cmd+Z undoes;
 Ctrl/Cmd+Shift+Z redoes; Ctrl/Cmd+S saves. Shortcuts are inactive in text fields and
-dialogs.
+dialogs, except Ctrl/Cmd+S.
 
 ## Export
 

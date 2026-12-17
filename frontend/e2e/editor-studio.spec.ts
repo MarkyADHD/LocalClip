@@ -535,3 +535,17 @@ test("facecam crops are saved by name and picked again", async ({ page }) => {
   await page.getByRole("button", { name: "Delete Gaming" }).click();
   await expect(saved.getByRole("button", { name: "Gaming", exact: true })).toHaveCount(0);
 });
+
+test("Ctrl+S saves while typing in a word instead of opening the browser's Save page", async ({ page }) => {
+  const documents = await setup(page);
+  await page.evaluate(() =>
+    window.addEventListener("keydown", (e) => {
+      // Read once every keydown listener has run (the studio re-adds its own after edits).
+      if (e.key === "s") setTimeout(() => ((window as unknown as { prevented: boolean }).prevented = e.defaultPrevented));
+    }),
+  );
+  await page.getByLabel("Word 1", { exact: true }).fill("Typed");
+  await page.keyboard.press("Control+s");
+  await expect.poll(() => page.evaluate(() => (window as unknown as { prevented: boolean }).prevented)).toBe(true);
+  await expect.poll(() => documents.get("clip1")!.document.words[0].text).toBe("Typed");
+});
