@@ -475,3 +475,12 @@ def test_effects_match_the_css_filter_of_the_preview(tmp_path):
             capture_output=True, check=True,
         ).stdout
         assert all(abs(x - y) <= 3 for x, y in zip(out[:3], want)), ((r, g, b), tuple(out[:3]), want)
+
+
+def test_a_backslash_in_a_caption_shows_once_and_never_starts_a_tag():
+    from src.media.captions import escape_ass_text
+
+    # libass prints "\\" as two backslashes and reads "\N" as a line break.
+    assert escape_ass_text("back\\slash").replace("\u2060", "") == "back\\slash"
+    assert "\\N" not in escape_ass_text("a\\Nb") and "\\h" not in escape_ass_text("\\h")
+    assert escape_ass_text("{lol}") == "\\{lol\\}"

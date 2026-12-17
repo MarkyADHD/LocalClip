@@ -134,7 +134,9 @@ def _ass_color(hex_color: str) -> str:
 
 
 def _escape_ass_text(value: str) -> str:
-    return value.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}")
+    from .media.captions import escape_ass_text
+
+    return escape_ass_text(value)
 
 
 def _escape_filter_path(path: Path) -> str:
