@@ -352,6 +352,20 @@ test("clips made before a failure stay on the page", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^Download / })).toBeVisible();
 });
 
+test("the open clip stays open when a better clip renders meanwhile", async ({ page }) => {
+  let reads = 0;
+  const later = { ...clip, id: "later", clip_order: 2, hook_title: "Even better", virality_score: 99 };
+  await page.route("**/api/tasks/one", route => route.fulfill({ json: { ...generation, status: "processing" } }));
+  await page.route("**/api/tasks/one/clips", route => route.fulfill({ json: { clips: ++reads < 3 ? [clip] : [clip, later] } }));
+  await page.route("**/api/tasks/one/progress", route => route.fulfill({ status: 503 }));
+  await page.goto("/tasks/one");
+  await page.getByRole("button", { name: /^Preview / }).first().click();
+  const title = page.getByRole("dialog").getByRole("heading").first();
+  const first = await title.textContent();
+  await expect(page.getByRole("dialog")).toContainText("Clip 2 of 2", { timeout: 15_000 });
+  await expect(title).toHaveText(first!);
+});
+
 test("Report this problem on a failed video opens Settings at Help", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.route("**/api/tasks/billing-summary", route => route.fulfill({ json: { monetization_enabled: false } }));

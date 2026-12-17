@@ -159,7 +159,8 @@ export default function TaskPage() {
   const [billingSummary] = useBillingSummary(Boolean(session?.user?.id));
   const [upgradeReason, setUpgradeReason] = useState<UpgradeReason | null>(null);
   const [sortBy, setSortBy] = useState<"score" | "timeline">("score");
-  const [focusIndex, setFocusIndex] = useState<number | null>(null);
+  // By id, not position: a clip that renders while one is open re-sorts the list, and the preview must stay put.
+  const [focusId, setFocusId] = useState<string | null>(null);
 
   const taskApiUrl = "/api/tasks";
 
@@ -426,7 +427,7 @@ export default function TaskPage() {
       });
 
       if (response.ok) {
-        setClips(clips.filter((clip) => clip.id !== clipId));
+        setClips((current) => current.filter((clip) => clip.id !== clipId));
         setDeletingClipId(null);
       } else {
         toast.error(await buildSupportError(response, "Failed to delete clip"));
@@ -545,12 +546,13 @@ export default function TaskPage() {
   const sortedClips = sortBy === "score"
     ? [...clips].sort((a, b) => (b.virality_score ?? 0) - (a.virality_score ?? 0) || a.clip_order - b.clip_order)
     : clips;
-  const focusedClip = focusIndex !== null ? sortedClips[focusIndex] : null;
+  const focusIndex = sortedClips.findIndex((clip) => clip.id === focusId);
+  const focusedClip = focusIndex >= 0 ? sortedClips[focusIndex] : null;
   const selectedClips = clips.filter((clip) => selectedIds.has(clip.id)); // clip order; drops deleted clips
   const bestScore = clips.reduce((best, clip) => Math.max(best, clip.virality_score || 0), 0);
   const totalSeconds = clips.reduce((sum, clip) => sum + (clip.duration || 0), 0);
 
-  const renderTile = (clip: Clip, index: number) => (
+  const renderTile = (clip: Clip) => (
     <ClipTile
       key={clip.id}
       clip={clip}
@@ -563,7 +565,7 @@ export default function TaskPage() {
         if (selected) next.add(clip.id); else next.delete(clip.id);
         return next;
       })}
-      onOpen={() => setFocusIndex(index)}
+      onOpen={() => setFocusId(clip.id)}
       onDownload={() => handleDownloadClip(clip)}
       onPost={() => setPostingClip(clip)}
       onDelete={() => setDeletingClipId(clip.id)}
@@ -799,15 +801,15 @@ export default function TaskPage() {
         clip={focusedClip}
         taskId={task?.id ?? String(params.id)}
         twitchVod={/twitch\.tv\/(?:[^/]+\/)?videos?\/\d+/i.test(task?.source_url ?? "")}
-        index={focusIndex ?? 0}
+        index={Math.max(focusIndex, 0)}
         total={sortedClips.length}
         busy={focusedClip ? pendingAction === focusedClip.id : false}
         editable={task?.status === "completed"}
-        onNavigate={(delta) => setFocusIndex((i) => (i === null ? i : (i + delta + sortedClips.length) % sortedClips.length))}
-        onClose={() => setFocusIndex(null)}
+        onNavigate={(delta) => { if (focusIndex >= 0) setFocusId(sortedClips[(focusIndex + delta + sortedClips.length) % sortedClips.length].id); }}
+        onClose={() => setFocusId(null)}
         onDownload={() => focusedClip && handleDownloadClip(focusedClip)}
-        onPost={() => { if (focusedClip) { setPostingClip(focusedClip); setFocusIndex(null); } }}
-        onDelete={() => { if (focusedClip) { setDeletingClipId(focusedClip.id); setFocusIndex(null); } }}
+        onPost={() => { if (focusedClip) { setPostingClip(focusedClip); setFocusId(null); } }}
+        onDelete={() => { if (focusedClip) { setDeletingClipId(focusedClip.id); setFocusId(null); } }}
         onExtend={(before, after) => focusedClip && handleExtendClip(focusedClip.id, before, after)}
         hookTypeLabel={getHookTypeLabel}
       />
