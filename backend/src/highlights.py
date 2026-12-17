@@ -188,8 +188,8 @@ def select_scenes(scenes: List[dict], minutes: int) -> List[dict]:
     result: List[dict] = []
     for scene in kept:
         if result and scene["start"] < result[-1]["end"]:
-            if scene["end"] <= result[-1]["end"]:
-                continue  # inside the one before
+            if scene["end"] <= result[-1]["end"] + 1:
+                continue  # inside the one before, or only a sliver past it (a clip that short breaks the project)
             scene = {**scene, "start": result[-1]["end"]}
         result.append(scene)
     return result
