@@ -61,7 +61,7 @@ import Link from "next/link";
 import { ClipTile, ClipFocus, ProcessingPanel, EmptyState } from "@/components/app/clip-wall";
 import { PostClipDialog } from "@/components/post-clip";
 import { BatchExportBar } from "@/components/batch-export";
-import { timeAgo } from "@/lib/generations";
+import { errorBody, timeAgo } from "@/lib/generations";
 import { cn } from "@/lib/utils";
 import { FontSelectOption, type FontOption } from "@/components/font-select-option";
 
@@ -572,8 +572,9 @@ export default function TaskPage() {
       </Link>
 
       {task && (
-        <header className="mt-3 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="min-w-0 flex-1">
+        <header className="mt-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+          {/* A long stream title takes the full width and the buttons wrap below it, instead of squeezing it to a column. */}
+          <div className="min-w-0 flex-[1_1_28rem]">
             {isEditing ? (
               <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); void handleEditTitle(); }}>
                 <Input
@@ -734,7 +735,7 @@ export default function TaskPage() {
         ) : task.status === "cancelled" && clips.length === 0 ? (
           <EmptyState icon={<PauseCircle className="size-7" />} title="Generation cancelled" body="Resume this generation when you are ready to continue." />
         ) : task.status === "error" ? (
-          <EmptyState tone="error" icon={<AlertCircle className="size-7" />} title="This one hit a problem" body={`${progressMessage || task.progress_message || "There was an error processing your video."} Resume to retry from where it stopped, or try another video.`}>
+          <EmptyState tone="error" icon={<AlertCircle className="size-7" />} title="This one hit a problem" body={errorBody(progressMessage || task.progress_message || "")}>
             <Button asChild variant="outline"><Link href="/"><ArrowLeft className="size-4" />Back to home</Link></Button>
             <Button asChild variant="ghost"><Link href="/settings#help">Report this problem</Link></Button>
           </EmptyState>
