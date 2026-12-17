@@ -345,6 +345,13 @@ test("a link pasted without https:// still starts clipping", async ({ page }) =>
   await expect.poll(() => sent[0]?.source?.url).toBe("https://twitch.tv/videos/123");
 });
 
+test("clips made before a failure stay on the page", async ({ page }) => {
+  await page.route("**/api/tasks/one", route => route.fulfill({ json: { ...generation, status: "error", progress_message: "LocalClip was closed while this was clipping." } }));
+  await page.goto("/tasks/one");
+  await expect(page.getByRole("heading", { name: "This one hit a problem" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Download / })).toBeVisible();
+});
+
 test("Report this problem on a failed video opens Settings at Help", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.route("**/api/tasks/billing-summary", route => route.fulfill({ json: { monetization_enabled: false } }));

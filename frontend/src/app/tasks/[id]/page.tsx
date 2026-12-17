@@ -741,10 +741,18 @@ export default function TaskPage() {
         ) : task.status === "cancelled" && clips.length === 0 ? (
           <EmptyState icon={<PauseCircle className="size-7" />} title="Generation cancelled" body="Resume this generation when you are ready to continue." />
         ) : task.status === "error" ? (
-          <EmptyState tone="error" icon={<AlertCircle className="size-7" />} title="This one hit a problem" body={errorBody(progressMessage || task.progress_message || "")}>
-            <Button asChild variant="outline"><Link href="/"><ArrowLeft className="size-4" />Back to home</Link></Button>
-            <Button asChild variant="ghost"><Link href="/settings#help">Report this problem</Link></Button>
-          </EmptyState>
+          <div className="space-y-8">
+            <EmptyState tone="error" icon={<AlertCircle className="size-7" />} title="This one hit a problem" body={errorBody(progressMessage || task.progress_message || "")}>
+              <Button asChild variant="outline"><Link href="/"><ArrowLeft className="size-4" />Back to home</Link></Button>
+              <Button asChild variant="ghost"><Link href="/settings#help">Report this problem</Link></Button>
+            </EmptyState>
+            {/* Clips that rendered before the failure stay downloadable. */}
+            {clips.length > 0 && (
+              <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                {sortedClips.map(renderTile)}
+              </div>
+            )}
+          </div>
         ) : task.project_id && clips.length === 0 ? (
           <EmptyState icon={<Film className="size-7" />} title="Your long video is ready" body={progressMessage || task.progress_message || "The best scenes are on the timeline."}>
             <Button asChild><Link href={`/projects/${task.project_id}`}><Film className="size-4" />Open in video editor</Link></Button>
