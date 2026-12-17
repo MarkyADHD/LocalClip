@@ -156,3 +156,22 @@ async def test_regenerate_captions_transcribes_the_clip_again(client, monkeypatc
     # The words fit the clip (the last one is clipped to its end) and save as a draft.
     EditDocument.model_validate({**doc, "words": result["words"]}).validate_duration(2)
     assert not (directory / "transcript.json").exists()
+
+
+async def test_combine_passes_the_frame_rate_to_the_worker(client, tmp_path):
+    """The montage is rendered at the first clip's frame rate; without it a 60 fps stream came out at 30."""
+    import json
+
+    http, service, doc, _ = client
+    service.clip_repo.get_clip_by_id.side_effect = lambda db, i: {"id": i, "task_id": "task", "filename": f"{i}.mp4"}
+    service._get_clip_source_ranges = lambda clip: [(0, 2)]
+    for i in ("a", "b"):
+        directory = editor_dir(str(tmp_path), "task", i, f"{i}.mp4")
+        atomic_json(directory / "draft.json", {"revision": 0, "document": doc})
+        atomic_json(directory / "original.json", doc)
+        state = {"status": "ready", "duration": 2, "width": 1920, "height": 1080, "hasAudio": True, "fps": 60}
+        atomic_json(directory / "asset.json", state)
+    response = await http.post("/tasks/task/editor/combine", json={"clip_ids": ["a", "b"]})
+    assert response.status_code == 202, response.text
+    request = editor_dir(str(tmp_path), "task", "a", "a.mp4") / f"request-{response.json()['id']}.json"
+    assert all(entry["state"]["fps"] == 60 for entry in json.loads(request.read_text())["inputs"])

@@ -321,7 +321,7 @@ async def combine(task_id: str, request: Request, db: AsyncSession = Depends(get
                 "id": clip_id,
                 "filename": clip["filename"],
                 "document": state["draft"]["document"],
-                "state": {k: state[k] for k in ("width", "height", "hasAudio")},
+                "state": {k: state.get(k) for k in ("width", "height", "hasAudio", "fps")},
                 "ranges": service._get_clip_source_ranges(clip),
             }
         )
