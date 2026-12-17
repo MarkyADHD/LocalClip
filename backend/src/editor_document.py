@@ -39,7 +39,7 @@ class Segment(Model):
 
     @model_validator(mode="after")
     def ordered(self):
-        if self.end - self.start < 0.04:
+        if self.end - self.start < 0.04 - 1e-9:  # the editor trims to exactly 0.04, give or take float error
             raise ValueError("Each segment must be at least one frame long")
         return self
 

@@ -451,3 +451,10 @@ def test_captions_wrap_and_space_lines_like_the_preview(tmp_path):
     assert ys[1] - ys[0] == pytest.approx(84) and ys[2] - ys[1] == pytest.approx(84)  # 1.2 * 70
     boxes = [line for line in lines if line.startswith("Dialogue: 0")]
     assert len(boxes) == 3 and all(b.endswith(" 0 84") for b in boxes)
+
+
+def test_a_segment_trimmed_to_one_frame_saves():
+    """The timeline clamps a trim to end - 0.04; 0.103 - 0.04 in floats is a hair under 0.04."""
+    from src.editor_document import Segment
+
+    assert Segment(id="a", start=0.103 - 0.04, end=0.103).length == pytest.approx(0.04)
