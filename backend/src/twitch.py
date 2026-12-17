@@ -5,6 +5,7 @@ import logging
 import re
 import subprocess
 import tempfile
+import time
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -126,10 +127,18 @@ def fetch_chat(video_id: str, duration: float) -> List[Tuple[float, str]]:
             data=json.dumps({"query": query}).encode(),
             headers={"Client-ID": "kimne78kx3ncx6brgo4mv6wki5h1ko", "Content-Type": "application/json"},
         )
-        with urllib.request.urlopen(req, timeout=30) as response:
-            data = json.loads(response.read())
-        if data.get("errors"):
-            raise RuntimeError("Twitch chat: " + "; ".join(str(e.get("message")) for e in data["errors"]))
+        # A long stream takes thousands of pages: one dropped request used to throw all of its chat away.
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(req, timeout=30) as response:
+                    data = json.loads(response.read())
+                if data.get("errors"):
+                    raise RuntimeError("Twitch chat: " + "; ".join(str(e.get("message")) for e in data["errors"]))
+                break
+            except (OSError, ValueError, RuntimeError):
+                if attempt == 2:
+                    raise
+                time.sleep(2 * (attempt + 1))
         edges = ((((data.get("data") or {}).get("video") or {}).get("comments")) or {}).get("edges") or []
         if not edges:
             break

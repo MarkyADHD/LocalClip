@@ -372,3 +372,24 @@ def test_stream_download_retries_a_failed_hls_segment(monkeypatch, tmp_path):
         ["ffprobe", "-v", "error", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0",
          str(path)], capture_output=True, text=True, check=True).stdout
     assert failed and int(packets) == 60, packets
+
+
+def test_chat_fetch_survives_one_dropped_request(tmp_path, monkeypatch):
+    import io
+    import json
+
+    from src import twitch
+
+    monkeypatch.setattr(twitch, "get_config", lambda: type("C", (), {"temp_dir": str(tmp_path)})())
+    monkeypatch.setattr(twitch.time, "sleep", lambda s: None)
+    calls = []
+
+    def urlopen(req, timeout):
+        calls.append(req)
+        if len(calls) == 2:
+            raise TimeoutError("timed out")
+        edges = [{"node": {"id": "a", "contentOffsetSeconds": 5, "message": {"fragments": [{"text": "LUL"}]}}}]
+        return io.BytesIO(json.dumps({"data": {"video": {"comments": {"edges": edges if len(calls) == 1 else []}}}}).encode())
+
+    monkeypatch.setattr(twitch.urllib.request, "urlopen", urlopen)
+    assert twitch.fetch_chat("42", 3600) == [(5.0, "LUL")] and len(calls) == 3
