@@ -245,6 +245,8 @@ export function useEditor(endpoint: string) {
     const timer = setTimeout(() => void save().catch(() => {}), 700);
     return () => clearTimeout(timer);
   }, [history, save, error]);
+  // Leaving inside the autosave delay (the Back link) still saves the last edit.
+  useEffect(() => () => void save().catch(() => {}), [save]);
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (
