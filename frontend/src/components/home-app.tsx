@@ -290,7 +290,8 @@ export default function HomeApp() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          source: { url: videoUrl, title: null },
+          // An upload is named after its file (otherwise every upload is "Uploaded Video", and Export all mixes them in one folder).
+          source: { url: videoUrl, title: sourceType === "upload" && file ? file.name.replace(/\.[^.]+$/, "") || null : null },
           font_options: fontOptions,
           caption_template: captionTemplate,
           processing_mode: "fast",
