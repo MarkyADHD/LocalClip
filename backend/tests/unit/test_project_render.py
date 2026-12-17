@@ -143,3 +143,31 @@ def test_text_rows_match_the_preview_with_a_trailing_enter(tmp_path):
         return re.findall(r"\\pos\(([\d.]+),([\d.]+)\)", (tmp_path / "x.ass").read_text())
 
     assert positions("Hello\n") == positions("Hello\nworld")[:1]  # same place, and no empty box for the blank row
+
+
+@needs_ffmpeg
+def test_a_picture_that_grows_and_fades_is_not_cut_to_its_starting_size(tmp_path):
+    """geq keeps its first frame's size: with it before the overlay, a keyframed zoom with a fade was cropped."""
+    import numpy as np
+
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=white:s=160x90", "-frames:v", "1",
+                    str(tmp_path / "w.png")], check=True)
+    directory = tmp_path / "project"
+    folder = directory / "assets" / ("b" * 12)
+    folder.mkdir(parents=True)
+    (folder / "meta.json").write_text(json.dumps({"id": "b" * 12, "path": str(tmp_path / "w.png"), "status": "ready",
+                                                  **probe(str(tmp_path / "w.png"))}))
+    document = new_document()
+    document.width, document.height = 160, 90
+    document.clips = [Clip(id="z", track="v2", asset="b" * 12, start=0, duration=2, keys=[
+        Keyframe(t=0, x=0.5, y=0.5, scale=0.2, opacity=1), Keyframe(t=2, x=0.5, y=0.5, scale=0.8, opacity=0.6)])]
+    exports = directory / "exports"
+    exports.mkdir()
+    (exports / "request-j.json").write_text(json.dumps({"document": document.model_dump(), "quality": "small"}))
+
+    render_project(directory, "j")
+
+    last = subprocess.run(["ffmpeg", "-v", "error", "-sseof", "-0.1", "-i", str(exports / "j.mp4"), "-frames:v", "1",
+                           "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True, check=True).stdout
+    lit = np.argwhere(np.frombuffer(last, np.uint8).reshape(90, 160) > 60)
+    assert lit[:, 1].max() - lit[:, 1].min() > 100  # about 0.8 of the frame wide, not the 0.2 it started at
