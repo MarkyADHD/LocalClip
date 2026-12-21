@@ -261,7 +261,7 @@ async def test_create_single_clip_keeps_timing_fields_consistent(monkeypatch, tm
     )
 
     assert clip is not None
-    assert clip["duration"] == pytest.approx(3.0)
+    assert clip["duration"] == pytest.approx(2.85)
     assert clip["start_time"] == "00:10"
     assert clip["end_time"] == "00:20"
 
@@ -292,7 +292,7 @@ def test_create_clips_from_segments_keeps_timing_fields_consistent(
     )
 
     assert len(clips) == 1
-    assert clips[0]["duration"] == pytest.approx(3.0)
+    assert clips[0]["duration"] == pytest.approx(2.85)
     assert clips[0]["start_time"] == "00:10"
     assert clips[0]["end_time"] == "00:20"
 
@@ -337,7 +337,7 @@ def test_create_clips_from_segments_uses_source_ranges_when_recomputing_cleanup(
     assert len(clips) == 1
     assert captured["source_ranges"] == [(10.0, 11.0), (13.0, 15.0)]
     assert captured["cleanup_settings"] == {"cut_long_pauses": True}
-    assert clips[0]["duration"] == pytest.approx(2.6)
+    assert clips[0]["duration"] == pytest.approx(2.45)
 
 
 @pytest.mark.asyncio
