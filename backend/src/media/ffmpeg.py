@@ -386,6 +386,12 @@ def crossfade_fade_for_ranges(keep_ranges: List[Tuple[float, float]]) -> float:
     return fade if fade >= 0.06 else 0.0
 
 
+def rendered_duration(keep_ranges: List[Tuple[float, float]]) -> float:
+    """Seconds render_source_ranges makes of these ranges: each crossfade plays two of them at once."""
+    overlap = crossfade_fade_for_ranges(keep_ranges) * max(0, len(keep_ranges) - 1)
+    return sum(end - start for start, end in keep_ranges) - overlap
+
+
 def _seek_to_first_range(
     keep_ranges: List[Tuple[float, float]],
 ) -> Tuple[List[str], List[Tuple[float, float]]]:

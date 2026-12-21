@@ -31,6 +31,7 @@ from ..video_utils import (
     create_optimized_clip,
     load_cached_transcript_data,
     parse_timestamp_to_seconds,
+    rendered_duration,
     build_clip_keep_ranges,
     build_keep_ranges_from_source_ranges,
     build_clip_signal_summary,
@@ -369,7 +370,7 @@ class VideoService:
                 return None
 
             save_clip_source_ranges(clip_path, keep_ranges)
-            cleaned_duration = sum(end - start for start, end in keep_ranges)
+            cleaned_duration = rendered_duration(keep_ranges)
             logger.info(
                 f"Created clip {clip_index + 1}: {cleaned_duration:.1f}s"
             )

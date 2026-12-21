@@ -60,6 +60,7 @@ from .media.ffmpeg import (
     burn_ass_subtitles_ffmpeg,
     clamp_even,
     crossfade_fade_for_ranges,
+    rendered_duration,
     ffmpeg_escape_filter_path,
     ffmpeg_escape_filter_value,
     ffprobe_has_audio,
@@ -503,7 +504,7 @@ def create_clips_from_segments(
 
             if success:
                 save_clip_source_ranges(clip_path, keep_ranges)
-                cleaned_duration = sum(end - start for start, end in keep_ranges)
+                cleaned_duration = rendered_duration(keep_ranges)
                 clip_info = {
                     "clip_id": i + 1,
                     "filename": clip_filename,
