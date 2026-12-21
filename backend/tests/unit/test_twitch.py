@@ -421,3 +421,24 @@ def test_a_twitch_outage_during_refresh_keeps_the_login(monkeypatch, tmp_path):
     status["code"] = 400  # refresh token really revoked
     assert asyncio.run(twitch.list_my_vods()) == {"configured": True, "logged_in": False}
     assert twitch._load_auth() is None
+
+
+def test_a_refresh_token_the_other_process_just_used_keeps_the_login(monkeypatch, tmp_path):
+    """Refresh tokens work once; the backend and the worker both refresh."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from src import twitch
+
+    monkeypatch.setattr(twitch, "get_config", lambda: SimpleNamespace(temp_dir=str(tmp_path), twitch_client_id="cid"))
+    twitch._save_auth({"access_token": "a1", "refresh_token": "r1", "user_id": "7"})
+    mine = twitch._load_auth()
+
+    async def oauth(path, **form):
+        asyncio.get_running_loop().call_later(
+            0.3, twitch._save_auth, {"access_token": "a2", "refresh_token": "r2", "user_id": "7"})
+        return SimpleNamespace(status_code=400, content=b"", json=dict)
+
+    monkeypatch.setattr(twitch, "_oauth", oauth)
+    assert asyncio.run(twitch._refresh(mine))["access_token"] == "a2"
+    assert twitch._load_auth()["refresh_token"] == "r2"

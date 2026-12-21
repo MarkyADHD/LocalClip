@@ -1,5 +1,6 @@
 """Twitch and Kick VODs and clips: download with yt-dlp, and Twitch chat replay as a clip signal."""
 
+import asyncio
 import json
 import logging
 import re
@@ -261,9 +262,9 @@ def _load_auth() -> Optional[dict]:
 
 
 def _save_auth(auth: dict) -> None:
-    path = _auth_file()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(auth))
+    from .editor_document import atomic_json
+
+    atomic_json(_auth_file(), auth)  # the backend and the worker both read it
 
 
 async def _oauth(path: str, **form) -> httpx.Response:
@@ -326,7 +327,15 @@ async def _refresh(auth: dict) -> Optional[dict]:
     if not auth.get("refresh_token"):
         return None
     response = await _oauth("token", grant_type="refresh_token", refresh_token=auth["refresh_token"])
-    if response.status_code in (400, 401):  # revoked or expired: log in again
+    if response.status_code in (400, 401):
+        # A refresh token works once, and the backend and the worker both refresh. The other one may have just
+        # used it: wait for the login it saves before deciding this one is revoked or expired (log in again).
+        for _ in range(4):
+            saved = _load_auth()
+            if saved and saved.get("refresh_token") != auth["refresh_token"]:
+                auth.update(saved)
+                return auth
+            await asyncio.sleep(0.5)
         return None
     if response.status_code != 200:  # Twitch having a bad minute is no reason to throw the login away
         raise httpx.HTTPError(f"Twitch login refresh failed ({response.status_code})")
