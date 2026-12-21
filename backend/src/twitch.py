@@ -20,7 +20,7 @@ from .media.timeline import spike_spans
 logger = logging.getLogger(__name__)
 
 TWITCH_VOD = re.compile(r"^https?://(?:www\.|m\.)?twitch\.tv/(?:[^/]+/)?videos?/(\d+)", re.I)
-CHAT_EMOTES = re.compile(r"\b(LUL|KEKW|OMEGALUL|LMAO+|LOL+|Pog\w*|POGGERS|W+|L+|clip|monkaS|ICANT|Clap|EZ)\b|\?{2,}", re.I)
+CHAT_EMOTES = re.compile(r"\b(LUL|KEKW|OMEGALUL|LMAO+|LOL+|Pog\w*|POGGERS|W+|L+|clip|monkaS|ICANT|Clap|EZ)\b|\?{2,}|[😂🤣💀😭]+", re.I)
 
 
 TWITCH_CLIP = re.compile(
@@ -205,12 +205,17 @@ def chat_signal_lines(url: str, duration: float) -> List[str]:
     except Exception as exc:
         logger.warning("Twitch chat fetch failed: %s", exc)
         return []
+    return chat_lines(messages, duration, "Twitch")
+
+
+def chat_lines(messages, duration: float, site: str) -> List[str]:
+    """Signal lines for the moments viewers reacted to, from (second, text) chat messages."""
     spans = chat_spikes(messages, duration)
     # Under a message every 20 s a spike is impossible, so a few viewers reacting together counts.
     bursts = quiet_chat_bursts(messages) if len(messages) < duration / 20 else []
-    logger.info("Twitch chat: %s messages, %s spikes, %s small bursts", len(messages), len(spans), len(bursts))
+    logger.info("%s chat: %s messages, %s spikes, %s small bursts", site, len(messages), len(spans), len(bursts))
     return [
-        f"- [{timestamp_label(a)} - {timestamp_label(b)}] score=4.0: Twitch chat exploded here (viewers reacted to this moment)"
+        f"- [{timestamp_label(a)} - {timestamp_label(b)}] score=4.0: {site} chat exploded here (viewers reacted to this moment)"
         for a, b in spans
     ] + [
         f"- [{timestamp_label(a)} - {timestamp_label(b)}] score=3.0: viewers reacted in chat (quiet chat, so this stands out); "

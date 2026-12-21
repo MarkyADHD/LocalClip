@@ -89,6 +89,8 @@ Blocking work (ffmpeg, downloads, transcription) is wrapped in `run_in_thread()`
    screaming in the audio (sherpa-onnx CED-tiny, 2 s chunks, ~15 s per stream hour, model downloaded once to
    `TEMP_DIR/models/reactions`); those hints sit beside the loud spikes in `build_clip_signal_summary`.
    Both are kept beside the VOD (`twitch/<id>.chat.json`, `<stem>.reactions.json`), so a resume or Find more skips them.
+   YouTube videos get the same from `youtube_signals.py`: the live chat replay of a past stream (at most 10 min of fetching) and the
+   peaks of the "most replayed" graph, both through yt-dlp, kept as `<id>.viewers.json`.
 4. **AI analysis**: the LLM picks segments with virality scores; the prompts target stream
    moments (fails, clutches, reactions, chat spikes), not tutorials or talk. Default LLM is the Claude Code
    CLI (`LLM=claude-code:sonnet`, provider `claude-code` in `ai.py`); it uses the user's local

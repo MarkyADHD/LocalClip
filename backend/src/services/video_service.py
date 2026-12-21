@@ -17,6 +17,7 @@ from ..twitch import (
     align_vod_clip, chat_signal_lines, clips_from_vod, download_stream_video, get_stream_source, get_twitch_video_id,
     is_stream_clip,
 )
+from ..youtube_signals import youtube_signal_lines
 from ..youtube_utils import (
     async_download_youtube_video,
     async_get_youtube_video_info,
@@ -591,11 +592,8 @@ class VideoService:
 
             if relevant_parts is None or long_form is not None:
                 try:
-                    chat_lines = (
-                        await run_in_thread(chat_signal_lines, url, file_duration or 0)
-                        if source_type == "twitch"
-                        else None
-                    )
+                    viewer_signals = {"twitch": chat_signal_lines, "youtube": youtube_signal_lines}.get(source_type)
+                    chat_lines = await run_in_thread(viewer_signals, url, file_duration or 0) if viewer_signals else None
                     clip_signals = await run_in_thread(
                         build_clip_signal_summary,
                         video_path,
