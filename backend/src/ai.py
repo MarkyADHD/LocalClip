@@ -1863,7 +1863,9 @@ CLIP_THAT_SECONDS_BEFORE = 45
 
 
 def add_requested_clips(
-    selected: List[TranscriptSegment], transcript_lines: List[Dict[str, Any]]
+    selected: List[TranscriptSegment],
+    transcript_lines: List[Dict[str, Any]],
+    exclude_ranges: List[tuple[int, int]] | None = None,
 ) -> List[TranscriptSegment]:
     """Guarantee a clip for every "clip that" the streamer said.
 
@@ -1872,6 +1874,7 @@ def add_requested_clips(
     of the ~45 s before it, put first.
     """
     forced: List[TranscriptSegment] = []
+    selected = list(selected)
     for line in transcript_lines:
         if not CLIP_THAT_PATTERN.search(line["text"]):
             continue
@@ -1879,7 +1882,7 @@ def add_requested_clips(
         lead_up = (max(0, said_at - 30), end)
         if any(
             min(lead_up[1], b) - max(lead_up[0], a) >= 15
-            for a, b in map(_segment_bounds_seconds, forced + selected)
+            for a, b in [*map(_segment_bounds_seconds, forced + selected), *(exclude_ranges or [])]
         ):
             continue
         # Start on a line boundary 30-60 s back when there is one, so it doesn't open mid-sentence.
@@ -1890,6 +1893,30 @@ def add_requested_clips(
             if said_at - 60 <= other["start_seconds"] <= said_at - 30
         ]
         start = min(starts, key=lambda s: abs(s - target)) if starts else target
+        # A pick that only shares part of the lead-up grows back to cover it, rather than a second clip
+        # repeating those seconds (when the result still fits in 90 s).
+        overlapping = [
+            (clips, index)
+            for clips in (forced, selected)
+            for index, (a, b) in enumerate(map(_segment_bounds_seconds, clips))
+            if a < end and b > start
+        ]
+        if len(overlapping) == 1 and not overlapping[0][0][overlapping[0][1]].keep:
+            clips, index = overlapping[0]
+            pick = clips[index]
+            a, b = _segment_bounds_seconds(pick)
+            if max(b, end) - min(a, start) <= 90:
+                a, b = min(a, start), max(b, end)
+                clips[index] = pick.model_copy(update={
+                    "start_time": _format_transcript_timestamp(a),
+                    "end_time": _format_transcript_timestamp(b),
+                    "text": " ".join(
+                        other["text"]
+                        for other in transcript_lines
+                        if other["start_seconds"] >= a and other["end_seconds"] <= b
+                    ),
+                })
+                continue
         forced.append(
             TranscriptSegment(
                 start_time=_format_transcript_timestamp(start),
@@ -2061,7 +2088,7 @@ async def get_most_relevant_parts_by_transcript(
         # No clip-count cap: every candidate that survives the rerank is rendered.
         # Filtered again because "clip that" requests are added back here.
         validated_segments = drop_excluded_segments(
-            add_requested_clips(candidates, transcript_lines), exclude_ranges
+            add_requested_clips(candidates, transcript_lines, exclude_ranges), exclude_ranges
         )
 
         broll_opportunities = None

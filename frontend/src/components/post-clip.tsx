@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FolderOpen, Loader2, Send, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
@@ -48,11 +48,14 @@ export function clipCaption(clip: PostableClip) {
 export function PostClipDialog({ clip, taskId, onClose }: { clip: PostableClip | null; taskId: string; onClose: () => void }) {
   const [captions, setCaptions] = useState<Captions>({ youtube: "", tiktok: "", instagram: "" });
   const [tab, setTab] = useState<SiteKey>("youtube");
-  const [writing, setWriting] = useState(false);
+  const [writingFor, setWritingFor] = useState<string | null>(null); // the clip the AI is writing for
+  const shownClip = useRef<string | undefined>(undefined);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filePath, setFilePath] = useState<string | null>(null);
   const clipId = clip?.id;
+  shownClip.current = clipId;
+  const writing = writingFor !== null && writingFor === clipId;
 
   useEffect(() => {
     if (!clip) return;
@@ -65,27 +68,30 @@ export function PostClipDialog({ clip, taskId, onClose }: { clip: PostableClip |
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clipId]);
 
-  const keep = (next: Captions) => {
-    setCaptions(next);
+  const keep = (next: Captions, forClip = clipId) => {
+    // The AI can answer after the window moved on to another clip: its captions belong to the clip they were written for.
+    if (forClip === shownClip.current) setCaptions(next);
     try {
-      if (clipId) localStorage.setItem(stored(clipId), JSON.stringify(next));
+      if (forClip) localStorage.setItem(stored(forClip), JSON.stringify(next));
     } catch {
       // Storage full or blocked: the captions still work until the window closes.
     }
   };
 
   const writeWithAi = async () => {
-    setWriting(true);
+    const forClip = clipId;
+    if (!forClip) return;
+    setWritingFor(forClip);
     setError(null);
     try {
-      const response = await fetch(`/api/tasks/${taskId}/clips/${clipId}/captions`, { method: "POST" });
+      const response = await fetch(`/api/tasks/${taskId}/clips/${forClip}/captions`, { method: "POST" });
       const written = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(written.detail || written.error || "The AI model could not answer");
-      keep({ youtube: written.youtube, tiktok: written.tiktok, instagram: written.instagram });
+      keep({ youtube: written.youtube, tiktok: written.tiktok, instagram: written.instagram }, forClip);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Request failed");
+      if (forClip === shownClip.current) setError(err instanceof Error ? err.message : "Request failed");
     } finally {
-      setWriting(false);
+      setWritingFor((current) => (current === forClip ? null : current));
     }
   };
 

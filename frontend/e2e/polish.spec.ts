@@ -464,3 +464,136 @@ test("new streams can be set to clip themselves, and a switch that did not save 
   await expect(page.getByText("Could not reach Twitch")).toBeVisible();
   await expect(autoClip).toBeChecked();
 });
+
+test("typing N in an open drop-down picks an option instead of leaving the page", async ({ page }) => {
+  await page.goto("/tasks/one");
+  await page.getByRole("combobox", { name: "Download format" }).click();
+  await page.keyboard.press("n");
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/tasks\/one$/);
+});
+
+test("video editor list: fits a phone, and a failed delete says why", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/projects", (route) => route.fulfill({ json: { projects: [
+    { id: "p1", name: "My long highlight video from the Saturday marathon stream with a long name", updated_at: 1_700_000_000, duration: 1234 },
+  ] } }));
+  await page.route("**/api/projects/p1", (route) => route.fulfill({ status: 500, json: { detail: "The project folder is in use" } }));
+  await page.goto("/projects");
+  await expect(page.getByRole("button", { name: /^Delete My long/ })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole("button", { name: /^Delete My long/ }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("The project folder is in use")).toBeVisible();
+});
+
+test("a setting LocalClip could not read says so instead of looking switched off", async ({ page }) => {
+  await page.route("**/api/tasks/billing-summary", route => route.fulfill({ json: { monetization_enabled: false } }));
+  await page.route("**/api/preferences", route => route.fulfill({ json: { fontFamily: "TikTokSans-Regular", fontSize: 24, fontColor: "#FFFFFF", notifyOnCompletion: true } }));
+  await page.route("**/api/auto-blur", route => route.fulfill({ status: 502, body: "Bad Gateway" }));
+  await page.route("**/api/usage-count", route => route.fulfill({ json: { enabled: true } }));
+  await page.goto("/settings");
+  await expect(page.locator("#auto-blur")).toBeDisabled();
+  await expect(page.getByRole("alert").filter({ hasText: "Could not read this setting" })).toHaveCount(1);
+  await expect(page.locator("#usage-count")).toBeChecked();
+});
+
+test("the library says how to recover when it cannot load, and Try again loads it", async ({ page }) => {
+  let fail = true;
+  await page.route(/\/api\/tasks\/?$/, (route) => fail ? route.fulfill({ status: 502, body: "Bad Gateway" }) : route.fulfill({ json: { tasks: [generation] } }));
+  await page.goto("/list");
+  await expect(page.getByText(/Could not load your videos.*Is LocalClip still running/)).toBeVisible();
+  fail = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { name: generation.source_title })).toBeVisible();
+});
+
+test("home does not call a library it could not load empty", async ({ page }) => {
+  await page.route("**/api/tasks/billing-summary", route => route.fulfill({ json: { monetization_enabled: false } }));
+  await page.route(/\/api\/tasks\/?$/, (route) => route.fulfill({ status: 502, body: "Bad Gateway" }));
+  await page.goto("/");
+  await expect(page.getByText(/Could not load your videos/)).toBeVisible();
+  await expect(page.getByText(/make your first batch/)).toHaveCount(0);
+});
+
+test("cancelling a Find more says the search was cancelled, once", async ({ page }) => {
+  let state = { ...generation, status: "processing", progress: 50, progress_message: "Analyzing content with AI..." };
+  await page.route("**/api/tasks/one", (route) => route.fulfill({ json: state }));
+  await page.route("**/api/tasks/one/progress", (route) => route.fulfill({ status: 503 }));
+  await page.route("**/api/tasks/one/cancel", (route) => {
+    state = { ...generation, status: "completed", progress: 100, progress_message: "Search cancelled" };
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("/tasks/one");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("Search cancelled")).toBeVisible();
+  await expect(page.getByText("Generation cancelled")).toHaveCount(0);
+});
+
+test("cancelling a generation says so", async ({ page }) => {
+  let state = { ...generation, status: "processing", progress: 30, progress_message: "Generating transcript..." };
+  await page.route("**/api/tasks/one", (route) => route.fulfill({ json: state }));
+  await page.route("**/api/tasks/one/clips", (route) => route.fulfill({ json: { clips: [] } }));
+  await page.route("**/api/tasks/one/progress", (route) => route.fulfill({ status: 503 }));
+  await page.route("**/api/tasks/one/cancel", (route) => {
+    state = { ...generation, status: "cancelled", progress: 0, progress_message: "Cancelled by user" };
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("/tasks/one");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("Generation cancelled", { exact: true }).first()).toBeVisible();
+});
+
+test("captions the AI writes after the Post window moved on go to their own clip", async ({ page }) => {
+  await page.route("**/api/tasks/one/clips", (route) => route.fulfill({ json: { clips: [
+    { ...clip, id: "a", hook_title: "First clip", virality_score: 90 },
+    { ...clip, id: "b", clip_order: 2, hook_title: "Second clip", virality_score: 80 },
+  ] } }));
+  let answer!: () => void;
+  const answered = new Promise<void>((resolve) => answer = resolve);
+  await page.route("**/api/tasks/one/clips/a/captions", async (route) => {
+    await answered;
+    await route.fulfill({ json: { youtube: "AI words for the first clip", tiktok: "t", instagram: "i" } });
+  });
+  await page.goto("/tasks/one");
+  await page.getByRole("button", { name: "Post First clip" }).click();
+  await page.getByRole("button", { name: "Write with AI" }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Post Second clip" }).click();
+  answer();
+  await page.waitForTimeout(500);
+  await expect(page.getByLabel("YouTube title")).toHaveValue("Second clip");
+  await expect(page.getByLabel("YouTube title")).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Post First clip" }).click();
+  await expect(page.getByLabel("YouTube title")).toHaveValue("AI words for the first clip");
+});
+
+test("a deleted generation's page says it is gone and leads to the Library", async ({ page }) => {
+  await page.route("**/api/tasks/gone", (route) => route.fulfill({ status: 404, json: { detail: "Task not found" } }));
+  await page.goto("/tasks/gone");
+  await expect(page.getByRole("heading", { name: "This video is not here any more" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("link", { name: "Library" }).last()).toHaveAttribute("href", "/list");
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+});
+
+test("switching Streams and Clips quickly never shows streams under Clips", async ({ page }) => {
+  await page.route("**/api/tasks/billing-summary", (route) => route.fulfill({ json: { monetization_enabled: false } }));
+  const vod = { id: "42", title: "ranked grind", url: "https://www.twitch.tv/videos/42", thumbnail: "", duration: "3h2m1s", created_at: "2026-11-20T18:00:00Z", type: "archive" };
+  const twitchClip = { id: "FunnyClip", title: "HE DID IT", url: "https://clips.twitch.tv/FunnyClip", thumbnail: "", duration: 28.4, created_at: "2026-11-21T18:00:00Z", views: 1234, creator: "viewer" };
+  let vodReads = 0;
+  await page.route("**/api/tasks/twitch/vods**", async (route) => {
+    if (++vodReads === 2) await new Promise((resolve) => setTimeout(resolve, 1500)); // Twitch is slow this time
+    await route.fulfill({ json: { configured: true, logged_in: true, name: "Marky", vods: [vod] } });
+  });
+  await page.route("**/api/tasks/twitch/clips**", (route) => route.fulfill({ json: { configured: true, logged_in: true, name: "Marky", clips: [twitchClip] } }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Pick one of your Twitch VODs or clips" }).click();
+  await expect(page.getByText("ranked grind")).toBeVisible();
+  await page.getByRole("tab", { name: "Clips" }).click();
+  await page.getByRole("tab", { name: "Streams" }).click();
+  await page.getByRole("tab", { name: "Clips" }).click();
+  await expect(page.getByText("HE DID IT")).toBeVisible();
+  await page.waitForTimeout(2000);
+  await expect(page.getByText("ranked grind")).toHaveCount(0);
+});

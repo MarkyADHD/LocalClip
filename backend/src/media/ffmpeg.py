@@ -7,10 +7,12 @@ from pathlib import Path
 from typing import Tuple
 from ..clip_source_map import normalize_source_ranges
 from ..config import get_config
+from ..utils.async_helpers import cancel_event, raise_if_cancelled
 import json
 import os
 import re
 import subprocess
+import time
 from .common import (
     AUDIO_BITRATE,
     CROSSFADE_MAX_SECONDS,
@@ -41,12 +43,21 @@ def run_ffmpeg_command(command: List[str], timeout: int = 900) -> subprocess.Com
     A failed GPU (NVENC) encode is retried once with the CPU encoder, so a busy
     or missing GPU never costs a clip.
     """
-    result = subprocess.run(
-        command,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+    raise_if_cancelled()
+    deadline = time.monotonic() + timeout
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as proc:
+        while True:
+            try:
+                stdout, stderr = proc.communicate(timeout=1)
+                break
+            except subprocess.TimeoutExpired:
+                event = cancel_event.get()
+                if (event is not None and event.is_set()) or time.monotonic() > deadline:
+                    proc.kill()
+                    proc.communicate()
+                    raise_if_cancelled()
+                    raise subprocess.TimeoutExpired(command, timeout)
+    result = subprocess.CompletedProcess(command, proc.returncode, stdout, stderr)
     if result.returncode != 0 and "h264_nvenc" in command:
         logger.warning("GPU encode failed, retrying on the CPU:\n%s", result.stderr[-2000:])
         return run_ffmpeg_command(cpu_encode_fallback(command), timeout)

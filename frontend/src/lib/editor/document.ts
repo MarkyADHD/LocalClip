@@ -392,6 +392,12 @@ export function outputTime(
     (sourceTime - segment.start) / (segment.speed ?? 1)
   );
 }
+/** The segment with one edge moved to `start` or `end`: it stops a frame short of the other edge, never pushes it. */
+export function trimSegment(segment: Segment, start: number, end: number, duration: number): Segment {
+  return start !== segment.start
+    ? { ...segment, start: clamp(start, 0, segment.end - 0.04) }
+    : { ...segment, end: clamp(end, segment.start + 0.04, duration) };
+}
 export function splitSegment(
   doc: EditDocument,
   index: number,

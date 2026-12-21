@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { Clapperboard, Loader2, Plus, Trash2 } from "lucide-react";
 import { PageError, PageLoading } from "@/components/app/page-state";
 import { Button } from "@/components/ui/button";
@@ -41,7 +42,8 @@ export default function ProjectsPage() {
       const project = await editorRequest<{ id: string }>("/api/projects", "POST", { name: "Untitled video" });
       router.push(`/projects/${project.id}`);
     } catch (e) {
-      setError((e as Error).message);
+      // A toast, not the error page: the list of videos is still good.
+      toast.error((e as Error).message);
       setCreating(false);
     }
   };
@@ -68,7 +70,7 @@ export default function ProjectsPage() {
           <Button onClick={create} disabled={creating} className="mt-6">Start your first video</Button>
         </div>
       ) : (
-        <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <ul className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {projects.map((project) => (
             <li key={project.id} className="group relative">
               <Link
@@ -106,7 +108,9 @@ export default function ProjectsPage() {
             <AlertDialogCancel>Keep it</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-white hover:bg-destructive/90"
-              onClick={() => { if (toDelete) void editorRequest(`/api/projects/${toDelete.id}`, "DELETE").then(load); }}
+              onClick={() => {
+                if (toDelete) void editorRequest(`/api/projects/${toDelete.id}`, "DELETE").then(load, (e: Error) => toast.error(e.message));
+              }}
             >
               Delete
             </AlertDialogAction>

@@ -7,6 +7,7 @@ from typing import Optional
 from pathlib import Path
 import assemblyai as aai
 from ..config import get_config
+from ..utils.async_helpers import raise_if_cancelled
 import httpx
 import json
 import re
@@ -268,8 +269,9 @@ def transcribe_with_whisper(
             break
         segments, info = transcribe(audio, **{**options, "language": detected_language})
         detected_language = detected_language or info.language  # detect once, on the first hour
-        result_segments.extend(
-            {
+        for segment in segments:  # decoded lazily, so Cancel can stop here
+            raise_if_cancelled()
+            result_segments.append({
                 "start": segment.start + offset,
                 "end": segment.end + offset,
                 "text": segment.text,
@@ -277,9 +279,7 @@ def transcribe_with_whisper(
                     {"word": w.word, "start": w.start + offset, "end": w.end + offset, "probability": w.probability}
                     for w in segment.words or []
                 ],
-            }
-            for segment in segments
-        )
+            })
         if audio.size < WHISPER_CHUNK_SECONDS * 16000:
             break
         offset += WHISPER_CHUNK_SECONDS

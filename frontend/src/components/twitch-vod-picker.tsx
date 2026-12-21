@@ -192,7 +192,13 @@ export function TwitchVodPicker({ open, onOpenChange, onPick }: {
     }
   }, []);
 
-  const load = useCallback(() => run(async () => setListing(await api<Listing>(kind))), [run, kind]);
+  // Streams and Clips can be switched faster than Twitch answers: a late answer for the other tab is dropped.
+  const kindRef = useRef(kind);
+  kindRef.current = kind;
+  const load = useCallback(() => run(async () => {
+    const next = await api<Listing>(kind);
+    if (kindRef.current === kind) setListing(next);
+  }), [run, kind]);
   const twitch = useTwitchLogin(() => { if (openRef.current) void load(); }, setError);
   const { login, cancel } = twitch;
 
@@ -205,6 +211,7 @@ export function TwitchVodPicker({ open, onOpenChange, onPick }: {
 
   const more = () => run(async () => {
     const next = await api<Listing>(`${kind}?after=${encodeURIComponent(listing?.cursor ?? "")}`);
+    if (kindRef.current !== kind) return;
     setListing((prev) => ({ ...next, [kind]: [...(prev?.[kind] ?? []), ...(next[kind] ?? [])] }));
   });
 

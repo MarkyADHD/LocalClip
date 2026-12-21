@@ -2,11 +2,14 @@
 Worker tasks - background jobs processed by arq workers.
 """
 
+import asyncio
 import logging
+import threading
 from typing import Dict, Any, Optional
 import json
 from arq import Retry
 from ..repositories.task_run_guard import TaskRunBusy
+from ..utils.async_helpers import cancel_event
 
 from ..observability import configure_logging, set_trace_id
 
@@ -79,25 +82,40 @@ async def process_video_task(
             ):
                 await progress.clip_ready(clip_index, total_clips, clip_data)
 
-            # Process the video
-            result = await task_service.process_task(
-                task_id=task_id,
-                url=url,
-                source_type=source_type,
-                user_id=user_id,
-                font_family=font_family,
-                font_size=font_size,
-                font_color=font_color,
-                caption_template=caption_template,
-                processing_mode=processing_mode,
-                output_format=output_format,
-                add_subtitles=add_subtitles,
-                progress_callback=update_progress,
-                should_cancel=should_cancel,
-                clip_ready_callback=clip_ready_callback,
-                cleanup_settings=cleanup_settings,
-                find_more=find_more,
-            )
+            # Threads (ffmpeg, Whisper) can't await Redis: a watcher turns the cancel flag into an Event they check.
+            cancelled = threading.Event()
+            token = cancel_event.set(cancelled)
+
+            async def watch_cancel():
+                while not cancelled.is_set():
+                    await asyncio.sleep(1)
+                    if await should_cancel():
+                        cancelled.set()
+
+            watcher = asyncio.create_task(watch_cancel())
+            try:
+                result = await task_service.process_task(
+                    task_id=task_id,
+                    url=url,
+                    source_type=source_type,
+                    user_id=user_id,
+                    font_family=font_family,
+                    font_size=font_size,
+                    font_color=font_color,
+                    caption_template=caption_template,
+                    processing_mode=processing_mode,
+                    output_format=output_format,
+                    add_subtitles=add_subtitles,
+                    progress_callback=update_progress,
+                    should_cancel=should_cancel,
+                    clip_ready_callback=clip_ready_callback,
+                    cleanup_settings=cleanup_settings,
+                    find_more=find_more,
+                    job_id=ctx.get("job_id"),
+                )
+            finally:
+                watcher.cancel()
+                cancel_event.reset(token)
 
             logger.info(f"Task {task_id} completed successfully")
             return result
@@ -131,13 +149,17 @@ from ..services.editor_service import prepare_editor, export_editor, combine_edi
 from ..services.project_service import prepare_asset, transcribe_asset, export_project, remove_music
 
 async def cleanup_old_sources(ctx: Dict[str, Any]) -> int:
-    """Free disk space: drop Twitch/Kick downloads older than SOURCE_KEEP_DAYS and clip files no clip uses."""
+    """Free disk space: drop Twitch/Kick downloads older than SOURCE_KEEP_DAYS, and clip and clip-studio files no clip uses."""
     from ..config import get_config
     from ..database import AsyncSessionLocal
-    from ..services.task_service import delete_old_stream_downloads, delete_orphan_clip_files
+    from ..services.task_service import delete_old_stream_downloads, delete_orphan_clip_files, delete_orphan_editor_files
 
     async with AsyncSessionLocal() as db:
-        return await delete_old_stream_downloads(db, get_config()) + await delete_orphan_clip_files(db, get_config())
+        return (
+            await delete_old_stream_downloads(db, get_config())
+            + await delete_orphan_clip_files(db, get_config())
+            + await delete_orphan_editor_files(db, get_config())
+        )
 
 
 INTERRUPTED_MESSAGE = "LocalClip was closed before this finished."

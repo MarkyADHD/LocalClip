@@ -207,6 +207,12 @@ export function EditorWorkspace({
     const handle = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
       const key = event.key.toLowerCase();
+      // Saving works from a text field too; otherwise the browser offers to save the web page.
+      if ((event.metaKey || event.ctrlKey) && key === "s") {
+        event.preventDefault();
+        void editor.save().catch(() => {});
+        return;
+      }
       if (
         target.closest(
           "input,textarea,select,[contenteditable=true],[role=dialog],[role=slider],[role=listbox],[role=combobox]",
@@ -231,10 +237,6 @@ export function EditorWorkspace({
         if (key === "y") {
           event.preventDefault();
           editor.redo();
-        }
-        if (key === "s") {
-          event.preventDefault();
-          void editor.save().catch(() => {});
         }
         return;
       }
