@@ -137,7 +137,8 @@ the same picture with ffmpeg + libass (`layout_filter`, `write_ass`). Change bot
 
 Caption looks: the editor's one-click `PRESETS` (`inspector.tsx`) are also generation templates (`_look` rows in
 `caption_templates.py`, same values, checked by `tests/unit/test_caption_looks.py`), so a clip made with a look opens in the
-editor with that look picked. Add a look in both places.
+editor with that look picked. Add a look in both places. The generation draws them with the editor's own `ass_event`, and
+`opening_captions` (`editor_service.py`) opens clips made with the older templates in the nearest editor style.
 
 Export-only extras (not in the preview): punch-in zooms, slow motion and replays, mic cleanup, voice/game volume
 split (`media/stems.py`) and AI facecam upscaling (`media/upscale.py`, optional download).
@@ -148,7 +149,7 @@ AI search again with the ranges already clipped excluded (`exclude_ranges`; kept
 source is downloaded again; a failed search leaves the task completed with the reason as its progress message.
 
 **Long video** (home screen "Long video" tab, `source_metadata.long_form` = minutes, 0 Auto; `highlights.py`): the same
-download, transcript and stream signals, then the AI splits each 30 min of transcript into whole scenes and scores them
+download, transcript and stream signals, then the AI splits each 30 min of transcript (reading 10 min further, `join_windows`) into whole scenes and scores them
 (`pick_scenes`); the best (score 60+, or the best that fit the length) go end to end on the main track of a new video editor
 project with a chapter each (`build_project`; captions off, the clip search's words reused as the asset's transcript, the
 stream hard-linked into the project so the VOD clean-up can't break it). The task completes with `project_id`.

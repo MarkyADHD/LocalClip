@@ -3,7 +3,7 @@ import subprocess
 
 import pytest
 
-from src.highlights import Mistake, Scene, build_project, find_retakes, ground_cuts, ground_scenes, select_scenes, split_sentences
+from src.highlights import Mistake, Scene, build_project, find_retakes, ground_cuts, ground_scenes, join_windows, select_scenes, split_sentences
 from src.project_document import ProjectDocument, read_json
 from src.services.project_service import prepare_asset_files
 
@@ -128,3 +128,24 @@ def test_build_project_for_a_clean_edit_plays_everything_but_the_cuts(tmp_path):
     assert [(c.start, c.duration, c.offset) for c in document.clips] == [(0, 1, 0), (1, 2, 2), (3, 1.5, 4.5)]
     assert [(c.asset, c.start, c.end, c.reason) for c in document.cuts] == [(asset_id, 1, 2, "retake"), (asset_id, 4, 4.5, "silence")]
     assert document.chapters == []
+
+
+def test_a_scene_running_over_a_window_end_stays_one_scene():
+    scene = lambda start, end, title, score=80: {"start": start, "end": end, "title": title, "score": score}  # noqa: E731
+    m = 60
+    # The heist starts at 25 min and ends at 34; the second window only sees it from 30.
+    joined = join_windows([
+        (0, 40 * m, [scene(0, 25 * m, "Driving", 20), scene(25 * m, 34 * m, "Heist"), scene(34 * m, 40 * m, "Shop", 30)]),
+        (30 * m, 70 * m, [scene(30 * m, 34 * m, "End of the heist"), scene(34 * m, 45 * m, "Shopping", 30)]),
+    ])
+    assert [(s["title"], s["start"] // m, s["end"] // m) for s in joined] == [
+        ("Driving", 0, 25), ("Heist", 25, 34), ("Shopping", 34, 45)
+    ]
+    # A scene even longer than the overlap is put together from both windows.
+    joined = join_windows([
+        (0, 40 * m, [scene(28 * m, 40 * m, "Boss", 70)]),
+        (30 * m, 70 * m, [scene(30 * m, 55 * m, "Boss fight", 90), scene(55 * m, 60 * m, "Loot", 50)]),
+    ])
+    assert [(s["title"], s["start"] // m, s["end"] // m, s["score"]) for s in joined] == [("Boss", 28, 55, 90), ("Loot", 55, 60, 50)]
+    # The next window failed: nothing of this one is lost.
+    assert len(join_windows([(0, 40 * m, [scene(35 * m, 39 * m, "Late")])])) == 1

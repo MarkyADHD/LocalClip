@@ -129,6 +129,30 @@ async def delete_orphan_clip_files(db: AsyncSession, config: Config) -> int:
     return freed
 
 
+async def delete_orphan_uploads(db: AsyncSession, config: Config) -> int:
+    """Delete uploaded videos no generation uses; returns the bytes freed.
+
+    An upload whose generation never started, or that Windows still had open when its generation was deleted,
+    stayed in the uploads folder for good (a stream recording can be 100 GB). A day's grace covers one being made.
+    """
+    rows = await db.execute(text("SELECT DISTINCT s.url FROM tasks t JOIN sources s ON t.source_id = s.id"))
+    used = {Path(url).stem for (url,) in rows if url and url.startswith("upload://")}
+    cutoff = time.time() - ORPHAN_CLIP_AGE_SECONDS
+    freed = 0
+    for path in (Path(config.temp_dir) / "uploads").glob("*"):
+        try:
+            # The name before the first dot: <upload>.mp4 and what is kept beside it (<upload>.transcript_cache.json).
+            if path.name.split(".")[0] in used or not path.is_file() or path.stat().st_mtime > cutoff:
+                continue
+            size = path.stat().st_size
+            path.unlink()
+            freed += size
+            logger.info("Removed unused upload %s", path.name)
+        except OSError as e:
+            logger.warning("Could not remove %s: %s", path, e)
+    return freed
+
+
 async def delete_orphan_editor_files(db: AsyncSession, config: Config) -> int:
     """Delete clip-studio folders (prepared preview, exports) of clips that are gone; returns the bytes freed.
 

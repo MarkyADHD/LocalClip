@@ -26,7 +26,7 @@ from .common import (
     logger,
 )
 from .ffmpeg import (
-    crossfade_fade_for_ranges,
+    rendered_duration,
     run_ffmpeg_command,
     subtitles_filter_fragment,
 )
@@ -355,7 +355,7 @@ def build_assemblyai_ass_subtitles(
     glow = bool(template.get("glow"))
     has_outline = template.get("stroke_color") is not None
     # Emphasis colouring only makes sense when something distinguishes words.
-    enable_emphasis = animation != "none" or bool(highlight_words)
+    enable_emphasis = animation != "none" or bool(highlight_words) or bool(template.get("editor"))
 
     primary = hex_to_ass_color(effective_font_color)
     highlight = hex_to_ass_color(template.get("highlight_color"), "#FFE000")
@@ -369,12 +369,13 @@ def build_assemblyai_ass_subtitles(
     )
 
     font_px = get_scaled_font_size(effective_font_size, video_width)
+    from ..editor_document import CaptionStyle, _em_scale, ass_event, ass_header, caption_events, caption_groups, wrap_words
+
+    font_path = find_font_path(effective_font_family)
+    em_scale = _em_scale(font_path) if font_path else 1
     if template.get("editor") and not font_size:
         # Looks shared with the clip editor are as big as the editor draws them (its default size, 54).
-        from ..editor_document import _em_scale
-
-        look_font = find_font_path(effective_font_family)
-        font_px = round(54 * video_width / 1080 * (_em_scale(look_font) if look_font else 1))
+        font_px = round(54 * video_width / 1080 * em_scale)
     base_stroke = int(template.get("stroke_width", 3) or 0)
     # Scale the outline with the font so big captions keep a chunky, readable edge.
     outline_px = (
@@ -382,8 +383,6 @@ def build_assemblyai_ass_subtitles(
         if (has_outline and base_stroke)
         else 0
     )
-    if template.get("outline_pct") is not None:  # looks shared with the clip editor
-        outline_px = round(font_px * template["outline_pct"] / 100)
     shadow_px = max(2, font_px // 20) if template.get("shadow") else 0
     box_bord = max(outline_px + 2, font_px // 5)
     pos_y = (
@@ -405,10 +404,7 @@ def build_assemblyai_ass_subtitles(
     if hook_title:
         if keep_ranges:
             ranges = normalize_source_ranges(keep_ranges)
-            fade = crossfade_fade_for_ranges(ranges)
-            output_duration = sum(end - start for start, end in ranges) - fade * max(
-                0, len(ranges) - 1
-            )
+            output_duration = rendered_duration(ranges)
         else:
             output_duration = max(0.0, clip_end - clip_start)
         hook_style_line, hook_events = build_hook_title_ass(
@@ -448,6 +444,7 @@ ScriptType: v4.00+
 PlayResX: {video_width}
 PlayResY: {video_height}
 WrapStyle: 2
+Kerning: yes
 ScaledBorderAndShadow: yes
 
 [V4+ Styles]
@@ -498,24 +495,39 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             tags += f"\\3c{outline}\\bord{outline_px}\\shad{shadow_px}"
         return f"{{{tags}}}{disp}"
 
+    def caption_line(indices: List[int], spans: List[str]) -> str:
+        """The spans as one caption, on a second line where the words would run off the picture."""
+        texts = [str(relevant_words[i].get("text", "")) for i in indices]
+        rows = wrap_words(
+            [text.upper() if uppercase else text for text in texts], font_path, font_px / em_scale, video_width * 0.8
+        )
+        return "\\N".join(" ".join(spans[i] for i in row) for row, _ in rows)
+
     # Subtle one-shot entrance for the whole line (uniform scale, centred), shown
     # only as the first word of a chunk appears — gives a pop without any
     # per-word reflow/vibration.
     line_entrance = "\\fscx92\\fscy92\\t(0,140,\\fscx100\\fscy100)" if word_pop else ""
-    # Looks shared with the clip editor come in the way they do there.
-    entering_prefix = line_prefix
-    if template.get("entrance"):
-        from ..editor_document import enter_tags
-
-        entering_prefix = (
-            "{"
-            + enter_tags(template["entrance"], video_width, video_height, 0.5, y_pos / video_height)
-            + ("\\blur4" if glow else "")
-            + "}"
-        )
-
     events: List[str] = []
-    from ..editor_document import caption_groups
+    if template.get("editor"):
+        # Looks shared with the clip editor are drawn by its own code, so a clip looks the same before and after
+        # it is opened there. (No validation: the user's font may be one the editor doesn't have.)
+        style = CaptionStyle.model_construct(**{
+            **CaptionStyle(**template["editor"]).model_dump(),
+            "font": effective_font_family,
+            "color": effective_font_color,
+            **({"size": font_px / em_scale * 1080 / video_width} if font_size else {}),
+        })
+        style_line = ass_header(style, video_width, video_height, name="Look")[1]
+        header = header.replace("\n[Events]", f"{style_line}\n[Events]")
+        words = [{**word, "highlight": i in emphasis_idx, "speaker": speakers[i]} for i, word in enumerate(relevant_words)]
+        entered = set()  # with a lit word a caption is several events; only its first one animates in
+        for start, end, group, accent in caption_events(style, words):
+            enter = "none" if id(group) in entered else style.animation
+            entered.add(id(group))
+            events.append(ass_event(
+                style, video_width, video_height, start, end, max(0.1, min(0.9, pos_y)), group, accent, name="Look", enter=enter,
+            ).rstrip("\n"))
+        relevant_words = []
 
     chunk_start = 0
     # A pause ends the line, as in the editor, so a caption never waits on screen for the next word.
@@ -539,12 +551,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     gj = indices[local_j]
                     disp = render_text(gj, other)
                     parts.append(active_span(disp) if local_j == local_i else idle_span(gj, disp))
-                line = " ".join(parts)
+                line = caption_line(indices, parts)
                 # Entrance only on the first word's event so it plays once, not
                 # once per word.
                 entrance = f"{{{line_entrance}}}" if (line_entrance and local_i == 0) else ""
                 events.append(
-                    f"Dialogue: 0,{ass_timestamp(start)},{ass_timestamp(end)},Default,,0,0,0,,{entering_prefix if local_i == 0 else line_prefix}{entrance}{line}"
+                    f"Dialogue: 0,{ass_timestamp(start)},{ass_timestamp(end)},Default,,0,0,0,,{line_prefix}{entrance}{line}"
                 )
         else:
             start = float(chunk[0]["start"])
@@ -557,7 +569,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 disp = render_text(gj, word)
                 color = emphasis_color if (enable_emphasis and gj in emphasis_idx) else speaker_color(gj)
                 spans.append(f"{{{font_tag}\\c{color}}}{disp}")
-            chunk_text = " ".join(spans)
+            chunk_text = caption_line(indices, spans)
 
             effect = ""
             if animation == "fade":
@@ -573,7 +585,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     "\\t(120,240,\\fscx100\\fscy100)}"
                 )
             events.append(
-                f"Dialogue: 0,{ass_timestamp(start)},{ass_timestamp(end)},Default,,0,0,0,,{entering_prefix}{effect}{chunk_text}"
+                f"Dialogue: 0,{ass_timestamp(start)},{ass_timestamp(end)},Default,,0,0,0,,{line_prefix}{effect}{chunk_text}"
             )
 
     all_events = hook_events + events

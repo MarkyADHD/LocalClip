@@ -16,6 +16,41 @@ from ..editor_document import (
 from ..utils.async_helpers import run_in_thread
 
 
+def opening_captions(task: dict, position_y: float | None = None) -> dict:
+    """The editor's caption style for a clip as it was generated, so opening it does not change how it looks."""
+    from typing import get_args
+    from ..caption_templates import get_template
+    from ..editor_document import _em_scale
+    from ..font_registry import find_font_path
+    from ..media.captions import get_safe_vertical_position, get_scaled_font_size
+
+    template = get_template(task.get("caption_template") or "default")
+    shared = template.get("editor")
+    # The older templates have no style of their own here: the nearest one (no pill, glow or emoji).
+    look = shared or {
+        "font": template["font_family"],
+        "color": template["font_color"],
+        "accent": template["highlight_color"],
+        "background": template["background"],
+        "uppercase": template["uppercase"],
+        "outline": 0 if template["background"] else min(12, round(100 * template["stroke_width"] / 26)),
+        "active": template["animation"] == "karaoke",
+        "animation": "fade" if template["animation"] == "fade" else "pop",
+        "wordsPerLine": template["max_words_per_line"],
+    }
+    fonts = get_args(CaptionStyle.model_fields["font"].annotation)
+    font = task.get("font_family") if task.get("font_family") in fonts else look["font"]
+    y = position_y or template["position_y"]
+    size = {}
+    if task.get("font_size") or not shared:
+        path = find_font_path(font)
+        line = get_scaled_font_size(int(task.get("font_size") or template["font_size"]), 1080)
+        size = {"size": max(20, min(100, round(line / (_em_scale(path) if path else 1))))}
+        if not shared:  # the generation centres these a little above their position
+            y = get_safe_vertical_position(1920, int(line * 1.5), y) / 1920
+    return {**look, "font": font, "color": task.get("font_color") or look["color"], "y": max(0.1, min(0.9, y)), **size}
+
+
 def read_state(directory: Path):
     path = directory / "asset.json"
     if not path.exists():
@@ -123,12 +158,12 @@ async def prepare_editor(ctx, task_id: str, clip_id: str, filename: str):
     from ..clip_editor import _caption_words_with_timings
     from ..clip_source_map import load_clip_caption_settings
     from ..caption_templates import get_template
+    from ..emoji_captions import annotate_caption_words
+    from ..media.captions import emoji_rendering_supported
     from ..media.stream_layouts import FULLSCREEN_CAM_WIDTH, detect_facecam, pad_face
     from ..media.diarization import assign_speakers, label_speakers
     from ..media.auto_blur import find_clip_blurs
-    from typing import get_args
 
-    CAPTION_FONTS = get_args(CaptionStyle.model_fields["font"].annotation)
     directory = editor_dir(get_config().temp_dir, task_id, clip_id, filename)
     downloaded_source = None
     source_url = None
@@ -204,7 +239,11 @@ async def prepare_editor(ctx, task_id: str, clip_id: str, filename: str):
                 )
             duration = metadata["duration"]
             blurs = await run_in_thread(find_clip_blurs, clean, source, ranges)
-            look = get_template(task.get("caption_template") or "default").get("editor", {})
+            template = get_template(task.get("caption_template") or "default")
+            _, key_words = annotate_caption_words(
+                words,
+                enable_emoji=bool(template["emoji"]) and emoji_rendering_supported(),
+            )
             initial = (
                 EditDocument.model_validate(
                     {
@@ -224,17 +263,8 @@ async def prepare_editor(ctx, task_id: str, clip_id: str, filename: str):
                             **({"cam": dict(zip("xywh", cam))} if cam else {}),
                         },
                         "captions": {
-                            # Open with the look the clip was generated with.
-                            **look,
+                            **opening_captions(task, caption_settings.get("position_y")),
                             "enabled": source_settings.get("add_subtitles", True),
-                            "font": task.get("font_family")
-                            if task.get("font_family") in CAPTION_FONTS
-                            else look.get("font", "TikTokSans-Regular"),
-                            "color": task.get("font_color") or look.get("color", "#FFFFFF"),
-                            "y": max(
-                                0.1,
-                                min(0.9, caption_settings.get("position_y") or 0.78),
-                            ),
                         },
                         "blurs": [
                             {**b, "end": min(b["end"], duration)} for b in blurs if b["start"] < duration
@@ -246,6 +276,7 @@ async def prepare_editor(ctx, task_id: str, clip_id: str, filename: str):
                                 "end": max(0.01, min(w["end"], duration)),
                                 "text": w["text"][:120],
                                 "speaker": speakers[i],
+                                "highlight": i in key_words,
                             }
                             for i, w in enumerate(words)
                             if w["start"] < duration and w["end"] > 0

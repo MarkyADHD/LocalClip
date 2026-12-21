@@ -3,6 +3,7 @@
 // Close LocalClip.ps1. Before starting, it installs a newer GitHub release of itself if there is one.
 #![windows_subsystem = "windows"]
 
+use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -11,7 +12,7 @@ use std::{env, fs};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
-use tao::platform::windows::IconExtWindows;
+use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows};
 use tao::window::{Icon, WindowBuilder};
 use wry::{NewWindowResponse, WebContext, WebViewBuilder, WebViewBuilderExtWindows};
 
@@ -36,9 +37,13 @@ fn main() {
         return;
     };
 
+    // Closing a second window would stop the app under the first one, so there is only ever one.
+    let Some(_lock) = only_window(&dir) else { return };
+
     let event_loop = EventLoopBuilder::<Msg>::with_user_event().build();
     let window = WindowBuilder::new()
         .with_title("LocalClip")
+        .with_window_classname("LocalClipWindow")
         .with_window_icon(Icon::from_resource(1, None).ok())
         .with_inner_size(LogicalSize::new(1360.0, 880.0))
         .build(&event_loop)
@@ -103,6 +108,43 @@ fn main() {
             _ => {}
         }
     });
+}
+
+#[link(name = "user32")]
+extern "system" {
+    fn FindWindowW(class: *const u16, title: *const u16) -> isize;
+    fn IsWindowVisible(window: isize) -> i32;
+    fn IsIconic(window: isize) -> i32;
+    fn ShowWindow(window: isize, command: i32) -> i32;
+    fn SetForegroundWindow(window: isize) -> i32;
+}
+
+// Holds a file no other LocalClip can open until this one exits (Windows lets go of it even after a crash).
+// None when another LocalClip is open: its window comes to the front instead. One that is still closing
+// (hidden, stopping its servers) is waited for.
+fn only_window(dir: &Path) -> Option<Option<fs::File>> {
+    let state = dir.join(".localclip");
+    let _ = fs::create_dir_all(&state);
+    let class: Vec<u16> = "LocalClipWindow\0".encode_utf16().collect();
+    for _ in 0..120 {
+        match fs::OpenOptions::new().write(true).create(true).truncate(false).share_mode(0).open(state.join("window.lock")) {
+            Ok(file) => return Some(Some(file)),
+            Err(error) if error.raw_os_error() == Some(32) => {} // ERROR_SHARING_VIOLATION
+            Err(_) => break,
+        }
+        unsafe {
+            let window = FindWindowW(class.as_ptr(), std::ptr::null());
+            if window != 0 && IsWindowVisible(window) != 0 {
+                if IsIconic(window) != 0 {
+                    ShowWindow(window, 9); // SW_RESTORE
+                }
+                SetForegroundWindow(window);
+                return None;
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    Some(None) // couldn't tell: better a second window than none
 }
 
 // The folder with LocalClip.ps1: next to this exe, or the installer's %LOCALAPPDATA%\LocalClip.

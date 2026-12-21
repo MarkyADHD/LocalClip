@@ -61,7 +61,7 @@ import Link from "next/link";
 import { ClipTile, ClipFocus, ProcessingPanel, EmptyState } from "@/components/app/clip-wall";
 import { PostClipDialog } from "@/components/post-clip";
 import { BatchExportBar } from "@/components/batch-export";
-import { errorBody, timeAgo } from "@/lib/generations";
+import { errorBody, sourceName, timeAgo } from "@/lib/generations";
 import { cn } from "@/lib/utils";
 import { FontSelectOption, type FontOption } from "@/components/font-select-option";
 
@@ -306,6 +306,7 @@ export default function TaskPage() {
     onProgress: (data) => {
       if (typeof data.progress === "number") setProgress(data.progress);
       if (typeof data.message === "string") setProgressMessage(data.message);
+      if (data.status === "processing") setTask((current) => current?.status === "queued" ? { ...current, status: "processing" } : current);
     },
     onClip: (clip) => setClips((current) =>
       [...current.filter((item) => item.id !== clip.id), clip].sort((a, b) => a.clip_order - b.clip_order)),
@@ -532,18 +533,22 @@ export default function TaskPage() {
     void trackClipExport({ userId: session.user.id, surface: "task", format: exportPreset });
   };
 
+  // The upload sites suggest the file's name as the title, so it is the clip's title and not clip_1_0000-0038_8c0e.mp4.
+  const downloadName = (clip: Clip) =>
+    `${(clip.hook_title || `Clip ${clip.clip_order}`).replace(/[<>:"/\\|?*\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim() || "clip"}.mp4`;
+
   const handleDownloadClip = (clip: Clip) => {
     if (exportPreset === "original") {
       const link = document.createElement("a");
       link.href = getClipUrl(clip.video_url, clip.filename);
-      link.download = clip.filename;
+      link.download = downloadName(clip);
       document.body.appendChild(link);
       link.click();
       link.remove();
       if (session?.user?.id) void trackClipExport({ userId: session.user.id, surface: "task", format: "original" });
       return;
     }
-    void runAction(clip.id, () => handleExportClip(clip.id, clip.filename));
+    void runAction(clip.id, () => handleExportClip(clip.id, downloadName(clip)));
   };
 
   if (isLoading) return <PageLoading />;
@@ -622,7 +627,7 @@ export default function TaskPage() {
             )}
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
               <StatusBadge status={task.status} />
-              <span className="flex items-center gap-1.5 capitalize"><SourceIcon className="size-3.5" />{task.source_type}</span>
+              <span className="flex items-center gap-1.5"><SourceIcon className="size-3.5" />{sourceName(task.source_type)}</span>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <span className="flex cursor-default items-center gap-1.5"><Clock className="size-3.5" />{timeAgo(task.created_at)}</span>

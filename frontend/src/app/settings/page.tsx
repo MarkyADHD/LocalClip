@@ -191,7 +191,7 @@ export default function SettingsPage() {
           <ReportProblem />
         </Section>
 
-        <Section icon={<Type className="size-4" />} title="Caption defaults" description="Applied to every new generation. You can still change them per video.">
+        <Section icon={<Type className="size-4" />} title="Caption defaults" description="Applied to every new generation. TikTok Sans, 24 px and white leave each caption style as it was designed.">
           <div className="grid gap-6 sm:grid-cols-[minmax(0,1fr)_150px]">
             <div className="space-y-5">
               <div className="space-y-2">

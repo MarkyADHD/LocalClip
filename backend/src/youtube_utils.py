@@ -20,6 +20,8 @@ from .oxylabs_youtube_downloader import download_video_via_oxylabs
 from .videoscale_youtube_downloader import download_video_via_videoscale
 from .apify_youtube_downloader import ApifyDownloadError, download_video_via_apify
 from .config import get_config
+from .downloads import plain_error, progress_hook
+from .utils.async_helpers import raise_if_cancelled
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +63,7 @@ class YouTubeDownloader:
             "http_chunk_size": 10485760,  # 10MB chunks
             # Quiet operation - only errors/warnings
             "quiet": True,
+            "progress_hooks": [progress_hook],
             "no_warnings": False,  # Show warnings but not info
             "ignoreerrors": False,
             # Enhanced headers to avoid 403 errors
@@ -499,7 +502,7 @@ def _download_youtube_video_with_ytdlp(
 ) -> Optional[Path]:
     """
     Download YouTube video with optimized settings and retry logic.
-    Returns the path to the downloaded file, or None if download fails.
+    Returns the path to the downloaded file; raises with the reason when yt-dlp gives one.
     """
     logger.info(f"Starting YouTube download: {url}")
 
@@ -513,15 +516,8 @@ def _download_youtube_video_with_ytdlp(
         url,
         task_id=task_id,
     )
-    if not video_info:
-        logger.error(f"Could not retrieve video information for: {url}")
-        return None
-
-    logger.info(f"Video: '{video_info.get('title')}' ({video_info.get('duration')}s)")
-
-    duration = video_info.get("duration", 0)
-    if duration > 3600:
-        logger.warning(f"Video duration ({duration}s) exceeds recommended limit")
+    if video_info:  # only for the log: without it the download below still says what is wrong
+        logger.info(f"Video: '{video_info.get('title')}' ({video_info.get('duration')}s)")
 
     last_error: Optional[str] = None
 
@@ -575,6 +571,7 @@ def _download_youtube_video_with_ytdlp(
                 logger.error("All download attempts failed")
 
         except Exception as e:
+            raise_if_cancelled()  # not a failed download: don't try again
             last_error = str(e)
             logger.error(
                 "Unexpected error during download attempt %s: %s",
@@ -590,6 +587,7 @@ def _download_youtube_video_with_ytdlp(
 
     if last_error:
         logger.error("All download attempts failed for %s: %s", url, last_error)
+        raise RuntimeError(plain_error(last_error))
 
     return None
 
@@ -627,13 +625,18 @@ def download_youtube_video(
         else YOUTUBE_DOWNLOAD_PROVIDER_YTDLP
     )
 
+    reason: Optional[Exception] = None
+
     for provider in (primary_provider, secondary_provider):
         if provider == YOUTUBE_DOWNLOAD_PROVIDER_YTDLP:
-            downloaded_path = _download_youtube_video_with_ytdlp(
-                url,
-                max_retries,
-                task_id,
-            )
+            try:
+                downloaded_path = _download_youtube_video_with_ytdlp(
+                    url,
+                    max_retries,
+                    task_id,
+                )
+            except RuntimeError as exc:
+                downloaded_path, reason = None, exc
             if downloaded_path:
                 return downloaded_path
 
@@ -662,6 +665,8 @@ def download_youtube_video(
             logger.error("Unexpected Apify download error for %s: %s", url, exc)
 
     logger.error("All YouTube download providers failed for %s", url)
+    if reason:
+        raise reason
     return None
 
 

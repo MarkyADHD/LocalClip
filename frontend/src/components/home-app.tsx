@@ -283,7 +283,7 @@ export default function HomeApp() {
 
       if (sourceType === "upload" && file) {
         setStatusMessage("Uploading video…");
-        videoUrl = await uploadVideoFile(file);
+        videoUrl = await uploadVideoFile(file, (fraction) => setStatusMessage(`Uploading video… ${Math.floor(fraction * 100)}%`));
       }
 
       setStatusMessage(sourceType === "youtube" ? "Checking video length…" : "Starting generation…");

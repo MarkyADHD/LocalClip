@@ -36,3 +36,12 @@ def test_generated_caption_line_ends_at_a_pause(tmp_path):
     lines = [line for line in ass_path.read_text().splitlines() if line.startswith("Dialogue: 0,")]
     # "okay we" leaves the screen when "we" ends, not when "have" starts 5 s later.
     assert [line.split(",")[1:3] for line in lines] == [["0:00:00.00", "0:00:00.70"], ["0:00:06.00", "0:00:06.40"]]
+
+
+def test_a_clips_length_counts_the_crossfades_between_its_parts():
+    from src import video_utils
+
+    ranges = [(0.0, 10.0), (20.0, 30.0), (40.0, 50.0)]
+    fade = video_utils.crossfade_fade_for_ranges(ranges)
+    assert fade > 0 and video_utils.rendered_duration(ranges) == 30 - 2 * fade
+    assert video_utils.rendered_duration([(3.0, 8.0)]) == 5

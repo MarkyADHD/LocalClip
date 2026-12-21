@@ -58,9 +58,7 @@ export function MediaBin({ project, playhead }: { project: Project; playhead: ()
   const upload = (files: File[]) =>
     run(async () => {
       for (const file of files) {
-        const body = new FormData();
-        body.append("file", file);
-        const response = await fetch(`${endpoint}/assets/upload`, { method: "POST", body });
+        const response = await fetch(`${endpoint}/assets/upload?name=${encodeURIComponent(file.name)}`, { method: "POST", body: file });
         if (!response.ok) throw new Error((await response.json().catch(() => null))?.detail ?? `Could not add ${file.name}`);
       }
     });

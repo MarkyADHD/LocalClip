@@ -9,7 +9,7 @@ import subprocess
 import time
 import uuid
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,6 +33,7 @@ from ...project_document import (
 )
 from ...utils.async_helpers import run_in_thread
 from ...workers.job_queue import JobQueue
+from .media import save_raw_upload
 from .tasks import _get_user_id_from_headers, _read_json_object
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -206,21 +207,19 @@ async def import_asset(project_id: str, request: Request, db: AsyncSession = Dep
 async def upload_asset(
     project_id: str,
     request: Request,
-    uploaded: UploadFile = File(..., alias="file"),
+    name: str,
     db: AsyncSession = Depends(get_db),
 ):
-    """Add a file dropped into the browser; it is stored inside the project."""
+    """Add a file dropped into the browser (the request's body); it is stored inside the project."""
     directory = await owned(request, db, project_id)
-    name = Path(uploaded.filename or "file").name
+    name = Path(name).name or "file"
     suffix = Path(name).suffix.lower()
     if suffix not in MEDIA:
         raise HTTPException(400, f"{suffix or 'That'} files are not supported")
     uploads = directory / "uploads"
     uploads.mkdir(exist_ok=True)
     target = uploads / f"{uuid.uuid4().hex}{suffix}"
-    with target.open("wb") as out:
-        while chunk := await uploaded.read(1024 * 1024):
-            out.write(chunk)
+    await save_raw_upload(request, target, get_config().max_video_upload_bytes)
     return await add_asset(directory, project_id, name, path=str(target))
 
 

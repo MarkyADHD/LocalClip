@@ -200,12 +200,9 @@ def _look(name: str, description: str, **editor: Any) -> Dict[str, Any]:
         "highlight_color": editor["accent"],
         "emphasis_color": editor["accent"],
         "stroke_color": "#101010",
-        # % of the font size, like the editor; a text background is a box this much bigger than the text.
-        "outline_pct": 10 if editor["background"] else editor["outline"],
         "background": editor["background"],
         "background_color": "#10101080",
         "animation": "karaoke" if editor["active"] else "none",
-        "entrance": editor["animation"],
         "word_pop": False,
         "emoji": False,
         "uppercase": editor["uppercase"],

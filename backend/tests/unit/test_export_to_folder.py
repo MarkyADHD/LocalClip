@@ -67,3 +67,22 @@ async def test_raw_export_without_the_full_video_says_why(monkeypatch, tmp_path)
     with pytest.raises(HTTPException) as caught:
         await post.export_clip_to_folder("t", "c", SimpleNamespace(), preset="raw", db=None)
     assert caught.value.status_code == 400 and "deleted" in caught.value.detail
+
+
+def test_exports_follow_a_videos_folder_onedrive_moved(monkeypatch):
+    import sys
+    from contextlib import nullcontext
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from src.api.routes.post import videos_folder
+
+    monkeypatch.setenv("OneDrive", "/users/jo/OneDrive")
+    asked = []
+    monkeypatch.setitem(sys.modules, "winreg", SimpleNamespace(
+        HKEY_CURRENT_USER=1,
+        OpenKey=lambda root, path: asked.append(path) or nullcontext("key"),
+        QueryValueEx=lambda key, name: ("${OneDrive}/Videos", 2),
+    ))
+    assert videos_folder() == Path("/users/jo/OneDrive/Videos")
+    assert asked == ["Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders"]
