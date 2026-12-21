@@ -336,6 +336,7 @@ def vod_summary(video: dict) -> dict:
         "duration": video.get("duration", ""),
         "created_at": video.get("created_at", ""),
         "type": video.get("type", "archive"),
+        "stream_id": video.get("stream_id"),
     }
 
 
@@ -432,6 +433,20 @@ async def _helix_logged_in(path: str, **params) -> Optional[httpx.Response]:
             return None
         response = await _helix(auth, path, **params)
     return response
+
+
+async def live_stream_id() -> Optional[str]:
+    """Id of the stream the logged-in user has on air right now, else None."""
+    auth = _load_auth()
+    if not auth:
+        return None
+    response = await _helix_logged_in("streams", user_id=auth["user_id"])
+    if response is None:
+        return None
+    if response.status_code != 200:
+        raise TwitchLoginError(f"Twitch did not say whether you are live ({response.status_code})")
+    streams = response.json().get("data") or []
+    return streams[0]["id"] if streams else None
 
 
 def clip_summary(clip: dict) -> dict:

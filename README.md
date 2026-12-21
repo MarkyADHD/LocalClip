@@ -72,6 +72,7 @@ You don't need a subscription, you don't upload your VODs to someone else's serv
 
 - **Twitch and Kick VODs and clips, and YouTube links**, or upload any video file. Streams of any length work, 24-hour ones included.
 - **Log in with Twitch** and pick a stream from your own VOD list instead of hunting for the link.
+- **Auto-clip your new streams.** Turn it on in My Twitch, and when a stream ends LocalClip clips it by itself with the look of your last clips.
 - **AI clip finding, tuned for streams.** The AI reads the whole transcript and picks 15–90 second stream moments (fails, clutches, reactions, chat going wild) with a strong hook, scoring each one for virality.
 - **Twitch chat signals.** LocalClip pulls the chat replay and finds the spikes where chat exploded (KEKW, LUL, Pog, "clip it"). The AI gets those as hints.
 - **"Clip that" detection.** Say "clip that" (or "clip it" / "clip this") on stream and LocalClip always makes a clip of the 45 seconds or so before it, on top of the moments the AI picks.
@@ -265,6 +266,7 @@ What LocalClip does contact, because you asked it to:
 
 - **GitHub**, to download LocalClip and check for updates when it starts, and once each to download the models that run on your PC: auto-blur, speaker colours and the streamer's voice, laugh/scream detection, and (when you first use them) Remove music and facecam upscaling. Your frames and audio never leave the PC.
 - **Twitch, Kick or YouTube**, to download the video (and Twitch chat replay) for a link you paste.
+- **Twitch**, every 5 minutes while LocalClip is open, to see whether a new stream of yours has ended. Only if you turn on **Clip my new streams automatically** (off by default).
 - **Your AI model.** With Claude Code, the transcript text of your video is sent to Anthropic under [their privacy policy](https://www.anthropic.com/legal/privacy). With a local model nothing is sent anywhere.
 - **Download servers for its tools** on first start (Python packages, Node, ffmpeg, PostgreSQL, Redis, the Whisper model), and Google Fonts for the app's fonts when it builds the app after an update.
 

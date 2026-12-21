@@ -3,8 +3,9 @@
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
 
-from ... import twitch
+from ... import auto_clip, twitch
 from ...auth_headers import get_authenticated_user_id
 from ...config import get_config
 
@@ -47,7 +48,25 @@ async def clips(after: Optional[str] = None):
     return await _call(twitch.list_my_clips(after))
 
 
+class AutoClipChoice(BaseModel):
+    enabled: bool
+
+
+@router.get("/auto-clip")
+async def get_auto_clip():
+    return {"enabled": bool(auto_clip.load().get("enabled"))}
+
+
+@router.post("/auto-clip")
+async def set_auto_clip(choice: AutoClipChoice, user_id: str = Depends(_require_user)):
+    await _call(auto_clip.set_enabled(choice.enabled, user_id))
+    return {"enabled": choice.enabled}
+
+
 @router.post("/logout")
 async def logout():
+    # The next login may be another channel, whose old streams would all look new.
+    if auto_clip.load().get("enabled"):
+        await auto_clip.set_enabled(False, "")
     await twitch.twitch_logout()
     return {"logged_in": False}

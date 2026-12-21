@@ -78,6 +78,9 @@ Blocking work (ffmpeg, downloads, transcription) is wrapped in `run_in_thread()`
    "My Twitch" on the home screen logs in with Twitch's device code flow (`TWITCH_CLIENT_ID`, a public app, no
    secret; tokens in `TEMP_DIR/twitch_login.json`) and lists the user's videos from Helix (`/tasks/twitch/*`); picking
    one just fills in its link. Its "Clips" tab lists the channel's clips (`/tasks/twitch/clips`).
+   Its "Clip my new streams automatically" switch (`auto_clip.py`, off by default, state in `TEMP_DIR/auto_clip.json`) has the
+   backend look every 5 min for a finished stream it has not clipped, and queue it with the options of the user's last clips
+   (`queue_new_task`), one at a time and never beside another generation.
    A Twitch or Kick clip link is imported whole, without the AI search (`is_stream_clip`), to edit like any clip. For a
    Twitch VOD with the Twitch login, the clips viewers made from it (`clips_from_vod`, Helix Get Clips, one per moment,
    up to 20) are added beside the AI's picks with `hook_type` `twitch_clip` (a "Twitch clip" badge); not on Find more.
