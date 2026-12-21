@@ -597,3 +597,18 @@ test("switching Streams and Clips quickly never shows streams under Clips", asyn
   await page.waitForTimeout(2000);
   await expect(page.getByText("ranked grind")).toHaveCount(0);
 });
+
+test("notifications can be turned off in settings", async ({ page }) => {
+  await page.route("**/api/tasks/billing-summary", route => route.fulfill({ json: { monetization_enabled: false } }));
+  const saved: { notifyOnCompletion?: boolean }[] = [];
+  await page.route("**/api/preferences", route => {
+    if (route.request().method() !== "GET") saved.push(route.request().postDataJSON());
+    return route.fulfill({ json: { fontFamily: "TikTokSans-Regular", fontSize: 24, fontColor: "#FFFFFF", notifyOnCompletion: true } });
+  });
+  await page.goto("/settings");
+  const notify = page.getByRole("switch", { name: "Tell me when clips are ready" });
+  await expect(notify).toBeChecked();
+  await notify.click();
+  await page.getByRole("button", { name: "Save preferences" }).click();
+  await expect.poll(() => saved[0]?.notifyOnCompletion).toBe(false);
+});
