@@ -210,7 +210,9 @@ def chat_signal_lines(url: str, duration: float) -> List[str]:
 
 def chat_lines(messages, duration: float, site: str) -> List[str]:
     """Signal lines for the moments viewers reacted to, from (second, text) chat messages."""
-    spans = chat_spikes(messages, duration)
+    # A stream opens with everyone saying hello, which is the biggest spike of a calm chat and never a clip.
+    opening = 120 if duration > 3600 else 0
+    spans = [(a, b) for a, b in chat_spikes(messages, duration) if a >= opening]
     # Under a message every 20 s a spike is impossible, so a few viewers reacting together counts.
     bursts = quiet_chat_bursts(messages) if len(messages) < duration / 20 else []
     logger.info("%s chat: %s messages, %s spikes, %s small bursts", site, len(messages), len(spans), len(bursts))
