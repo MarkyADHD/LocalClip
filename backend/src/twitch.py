@@ -1,6 +1,7 @@
 """Twitch and Kick VODs and clips: download with yt-dlp, and Twitch chat replay as a clip signal."""
 
 import asyncio
+import contextlib
 import json
 import logging
 import re
@@ -17,6 +18,7 @@ import numpy as np
 
 from .config import get_config
 from .downloads import download_stream, plain_error
+from .repositories.edit_transaction import TaskCancelled
 from .utils.async_helpers import raise_if_cancelled
 from .media.timeline import spike_spans
 
@@ -101,6 +103,11 @@ def download_stream_video(url: str) -> Path:
         ))
     except yt_dlp.utils.DownloadError as exc:
         raise RuntimeError(plain_error(exc)) from exc
+    finally:
+        # Cancelled or failed: ffmpeg can't carry on from a partial file, and it can be many GB.
+        for part in out_dir.glob(f"{video_id}.*part"):
+            with contextlib.suppress(OSError):
+                part.unlink()
     if not target.exists():
         raise RuntimeError("Download finished but no MP4 was written")
     # When the connection drops for good, ffmpeg skips every segment left and still says it worked: that half VOD
@@ -115,18 +122,34 @@ def download_stream_video(url: str) -> Path:
     return target
 
 
-def fetch_chat(video_id: str, duration: float) -> List[Tuple[float, str]]:
-    """Chat replay through Twitch's public web GQL (what twitch.tv uses; no login).
-    Pages by time offset because cursor paging needs an integrity token.
-    Kept beside the VOD (a few minutes to fetch for a long stream), so a resume or Find more doesn't fetch it again;
-    a VOD that has grown since (still live then) is fetched again."""
-    cache = Path(get_config().temp_dir) / "twitch" / f"{video_id}.chat.json"
+def kept_chat(cache: Path, duration: float) -> Optional[List[Tuple[float, str]]]:
+    """The chat ``keep_chat`` saved, unless the VOD has grown since."""
     try:
         kept = json.loads(cache.read_text(encoding="utf-8"))
         if kept["duration"] >= duration - 60:
             return [tuple(m) for m in kept["messages"]]
     except (OSError, ValueError, KeyError, TypeError):
         pass
+    return None
+
+
+def keep_chat(cache: Path, duration: float, messages: List[Tuple[float, str]]) -> None:
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps({"duration": duration, "messages": messages}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def fetch_chat(video_id: str, duration: float) -> List[Tuple[float, str]]:
+    """Chat replay through Twitch's public web GQL (what twitch.tv uses; no login).
+    Pages by time offset because cursor paging needs an integrity token.
+    Kept beside the VOD (a few minutes to fetch for a long stream), so a resume or Find more doesn't fetch it again;
+    a VOD that has grown since (still live then) is fetched again."""
+    cache = Path(get_config().temp_dir) / "twitch" / f"{video_id}.chat.json"
+    kept = kept_chat(cache, duration)
+    if kept is not None:
+        return kept
     out, seen, at = [], set(), 0.0
     while at <= duration:
         raise_if_cancelled()
@@ -165,11 +188,7 @@ def fetch_chat(video_id: str, duration: float) -> List[Tuple[float, str]]:
             text = "".join(f.get("text", "") for f in (node.get("message") or {}).get("fragments") or [])
             out.append((offset, text[:200]))
         at = last if last > at else at + 1
-    try:
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps({"duration": duration, "messages": out}), encoding="utf-8")
-    except OSError:
-        pass
+    keep_chat(cache, duration, out)
     return out
 
 
@@ -214,6 +233,8 @@ def chat_signal_lines(url: str, duration: float) -> List[str]:
         return []
     try:
         messages = fetch_chat(video_id, duration)
+    except TaskCancelled:
+        raise
     except Exception as exc:
         logger.warning("Twitch chat fetch failed: %s", exc)
         return []

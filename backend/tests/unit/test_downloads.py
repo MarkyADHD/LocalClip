@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from src import downloads, twitch
+from src.clip_editor import _ffprobe_duration
 from src.downloads import plain_error
 from src.repositories.edit_transaction import TaskCancelled
 from src.services.video_service import _with_download_progress
@@ -76,7 +77,30 @@ def test_cancel_stops_a_stream_download(stream):
     finally:
         cancel_event.reset(token)
     assert time.monotonic() - started < 10
-    assert not (stream.folder / "42.mp4").exists()
+    assert not list(stream.folder.iterdir())  # no half file left either
+
+
+def test_a_kick_vod_with_an_opening_from_another_server_downloads(stream, monkeypatch):
+    """ffmpeg refuses a playlist whose first segments are on another server and have no file extension."""
+    hls = stream.folder.parent / "hls"
+    playlist = (hls / "v.m3u8").read_text()
+    port = stream.url.split(":")[2].split("/")[0]
+    header, first = playlist.split("#EXTINF", 1)
+    for i in range(2):
+        shutil.copy(hls / "v0.ts", hls / f"opening{i}")
+    opening = "".join(f"#EXTINF:1.0,\nhttp://localhost:{port}/opening{i}\n" for i in range(2))
+    (hls / "v.m3u8").write_text(f"{header}{opening}#EXT-X-DISCONTINUITY\n#EXTINF{first}")
+    real = downloads.yt_dlp.YoutubeDL.process_info
+    monkeypatch.setattr(downloads.yt_dlp.YoutubeDL, "process_info", lambda self, info: real(self, {**info, "extractor": "kick:vod"}))
+
+    path = twitch.download_stream_video(stream.url)
+    assert _ffprobe_duration(path) == pytest.approx(6, abs=0.3)  # without the opening's 2 s
+
+    edited = downloads.without_opening((hls / "v.m3u8").read_text(), stream.url)
+    assert "opening" not in edited
+    assert edited.startswith("#EXTM3U") and edited.count("#EXTINF") == edited.count(".ts") == 6 and "#EXT-X-ENDLIST" in edited
+    assert downloads.without_opening(playlist, stream.url) is None
+    assert downloads.without_opening(edited.replace("#EXTINF", "#EXTINF:1,\nfile:///etc/passwd\n#EXTINF", 1), stream.url) is None
 
 
 def test_a_download_that_gets_nothing_gives_up(stream, monkeypatch):

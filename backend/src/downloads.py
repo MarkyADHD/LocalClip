@@ -7,9 +7,12 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Callable, Optional
+from urllib.parse import urljoin, urlsplit
 
 import yt_dlp
 from yt_dlp.downloader import external
+from yt_dlp.networking import Request
+from yt_dlp.postprocessor.common import PostProcessor
 
 from .utils.async_helpers import raise_if_cancelled
 
@@ -81,6 +84,46 @@ class _WatchedPopen(external.Popen):
 external.Popen = _WatchedPopen
 
 
+def without_opening(playlist: str, url: str) -> Optional[str]:
+    """The HLS playlist without the few seconds from another server that some Kick VODs open with, or None if it has none.
+    ffmpeg refuses the whole playlist over those segments. The VOD's listed length leaves them out too."""
+    blocks, tags = [], []
+    for line in playlist.splitlines():
+        if line and not line.startswith("#"):
+            blocks.append((tags, urljoin(url, line)))
+            tags = []
+        elif line:
+            # Saved to a file, the playlist's relative links would point nowhere.
+            tags.append(re.sub(r'URI="([^"]*)"', lambda m: f'URI="{urljoin(url, m[1])}"', line))
+    host = urlsplit(blocks[-1][1]).netloc if blocks else ""
+    opening = next((i for i, (_, link) in enumerate(blocks) if urlsplit(link).netloc == host), 0)
+    # ffmpeg may open files for a playlist on disk, so a link in it must never be one.
+    if not opening or not all(link.startswith(("http://", "https://")) for _, link in blocks):
+        return None
+    about_segment = ("#EXTINF", "#EXT-X-DISCONTINUITY", "#EXT-X-BYTERANGE", "#EXT-X-PROGRAM-DATE-TIME", "#EXT-X-KEY", "#EXT-X-MAP")
+    out = [tag for block, _ in blocks[:opening] for tag in block if not tag.startswith(about_segment)]
+    for block, link in blocks[opening:]:
+        out += [*block, link]
+    return "\n".join(out + tags) + "\n"
+
+
+class _SkipKickOpening(PostProcessor):
+    """Runs just before the download, when yt-dlp has picked the quality."""
+
+    def __init__(self, folder: Path):
+        super().__init__()
+        self._file = folder / "playlist.m3u8"
+
+    def run(self, info):
+        if str(info.get("extractor")).startswith("kick") and str(info.get("protocol")).startswith("m3u8"):
+            with self._downloader.urlopen(Request(info["url"], headers=info.get("http_headers") or {})) as response:
+                playlist = without_opening(response.read().decode(), response.url)
+            if playlist:
+                self._file.write_text(playlist, encoding="utf-8")
+                info["url"] = self._file.as_uri()
+        return [], info
+
+
 def download_stream(url: str, **opts) -> float:
     """Download a Twitch/Kick VOD or clip; returns the length the site says it has (0 if it doesn't say)."""
     with tempfile.TemporaryDirectory(prefix="localclip_download_", ignore_cleanup_errors=True) as folder:
@@ -93,6 +136,7 @@ def download_stream(url: str, **opts) -> float:
         try:
             with yt_dlp.YoutubeDL({
                 **opts,
+                "enable_file_urls": True,  # for _SkipKickOpening's playlist
                 "match_filter": note_duration,
                 "progress_hooks": [progress_hook],
                 # Twitch serves fMP4 HLS that yt-dlp's native HLS downloader rejects; ffmpeg handles it.
@@ -104,6 +148,7 @@ def download_stream(url: str, **opts) -> float:
                     "ffmpeg_o": ["-progress", str(stream["file"])],
                 },
             }) as ydl:
+                ydl.add_post_processor(_SkipKickOpening(Path(folder)), when="before_dl")
                 ydl.download([url])
         finally:
             _stream.reset(token)
@@ -114,7 +159,7 @@ def download_stream(url: str, **opts) -> float:
 _ERRORS = (
     (r"subscriber-only|members-only|join this channel", "This video is only for the channel's subscribers or members, so LocalClip can't download it. "
      "Download it yourself and upload the file, or pick another video."),
-    (r"does not exist|no longer available|has been removed|video unavailable|not available anymore|HTTP Error 404|account .*terminated",
+    (r"NOT_FOUND|does not exist|no longer available|has been removed|video unavailable|not available anymore|HTTP Error 404|account .*terminated",
      "This video is gone: it was deleted, or the link is wrong."),
     (r"private video|is private", "This video is private, so LocalClip can't download it."),
     (r"not a bot|confirm your age|sign in to|login required|logged in", "The site wants a login before it lets this video be downloaded. "

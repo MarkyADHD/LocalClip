@@ -89,6 +89,9 @@ Blocking work (ffmpeg, downloads, transcription) is wrapped in `run_in_thread()`
    screaming in the audio (sherpa-onnx CED-tiny, 2 s chunks, ~15 s per stream hour, model downloaded once to
    `TEMP_DIR/models/reactions`); those hints sit beside the loud spikes in `build_clip_signal_summary`.
    Both are kept beside the VOD (`twitch/<id>.chat.json`, `<stem>.reactions.json`), so a resume or Find more skips them.
+   Kick VODs get their chat from `kick_signals.py` (kick.com's public messages address, 25 a page, 4 parts of the stream at a time,
+   at most 10 min), kept as `kick/<id>.chat.json`.
+   Some Kick VODs open with a few segments from another server, which ffmpeg refuses; `without_opening` (`downloads.py`) cuts them.
    YouTube videos get the same from `youtube_signals.py`: the live chat replay of a past stream (at most 10 min of fetching) and the
    peaks of the "most replayed" graph, both through yt-dlp, kept as `<id>.viewers.json`.
 4. **AI analysis**: the LLM picks segments with virality scores; the prompts target stream
