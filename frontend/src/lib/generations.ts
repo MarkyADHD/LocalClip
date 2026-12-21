@@ -20,6 +20,10 @@ export async function fetchGenerations(): Promise<GenerationSummary[]> {
   return (data.tasks || []) as GenerationSummary[];
 }
 
+export function sourceName(type: string) {
+  return ({ youtube: "YouTube", twitch: "Twitch", kick: "Kick" } as Record<string, string>)[type] ?? "Upload";
+}
+
 export function coverClipUrl(generation: Pick<GenerationSummary, "id" | "cover_clip_id">) {
   return generation.cover_clip_id ? `/api/tasks/${generation.id}/clips/${generation.cover_clip_id}/file` : null;
 }

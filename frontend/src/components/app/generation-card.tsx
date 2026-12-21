@@ -5,7 +5,7 @@ import { AlertTriangle, Loader2, Twitch, Tv, Youtube, Upload } from "lucide-reac
 import { ClipCover, ScoreRing } from "@/components/app/clip-cover";
 import { StatusBadge, ACTIVE_TASK_STATUSES } from "@/components/app/status-badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import { coverClipUrl, timeAgo, type GenerationSummary } from "@/lib/generations";
+import { coverClipUrl, sourceName, timeAgo, type GenerationSummary } from "@/lib/generations";
 import { cn } from "@/lib/utils";
 
 export const sourceIcon = (type: string) => ({ youtube: Youtube, twitch: Twitch, kick: Tv })[type] ?? Upload;
@@ -54,7 +54,7 @@ export function GenerationCard({ generation, selected, onToggle, selectionDisabl
             </div>
           ) : null}
           <div className="absolute inset-x-3 bottom-2.5 flex items-center justify-between text-[11px] font-medium text-white/90">
-            <span className="flex items-center gap-1.5"><SourceIcon className="size-3.5" aria-hidden />{({ youtube: "YouTube", twitch: "Twitch", kick: "Kick" } as Record<string, string>)[generation.source_type] ?? "Upload"}</span>
+            <span className="flex items-center gap-1.5"><SourceIcon className="size-3.5" aria-hidden />{sourceName(generation.source_type)}</span>
             {generation.clips_count > 0 && <span className="tabular-nums">{generation.clips_count} {generation.clips_count === 1 ? "clip" : "clips"}</span>}
           </div>
         </ClipCover>
