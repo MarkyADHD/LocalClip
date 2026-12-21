@@ -10,7 +10,9 @@ from pathlib import Path
 from typing import Iterable, List, Tuple
 
 from .config import get_config
+from .repositories.edit_transaction import TaskCancelled
 from .twitch import chat_lines, timestamp_label
+from .utils.async_helpers import raise_if_cancelled
 from .youtube_utils import _build_info_options, get_youtube_video_id
 
 logger = logging.getLogger(__name__)
@@ -76,6 +78,7 @@ def _fetch(video_id: str) -> dict:
     deadline = time.monotonic() + CHAT_SECONDS
 
     def stop_when_late(_progress):
+        raise_if_cancelled()
         if time.monotonic() > deadline:
             raise yt_dlp.utils.DownloadCancelled("chat replay is taking too long")
 
@@ -90,6 +93,8 @@ def _fetch(video_id: str) -> dict:
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
                 try:
                     ydl.dl(str(Path(folder) / "chat.json"), {**chat, "http_headers": info.get("http_headers")}, subtitle=True)
+                except TaskCancelled:
+                    raise
                 except Exception as exc:  # what arrived so far still counts
                     logger.warning("YouTube chat replay stopped early: %s", exc)
                 for path in Path(folder).glob("chat.json*"):
@@ -120,6 +125,8 @@ def youtube_signal_lines(url: str, duration: float) -> List[str]:
             "most replayed part of the video (viewers went back to watch this again)"
             for a, b in peaks
         ]
+    except TaskCancelled:
+        raise
     except Exception as exc:
         logger.warning("YouTube viewer signals failed: %s", exc)
         return []
