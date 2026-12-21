@@ -8,10 +8,11 @@ import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { useSession } from "@/lib/auth-client";
 import { track } from "@/lib/datafast";
-import { AlertCircle, Bot, Check, EyeOff, Loader2, Moon, Palette, LifeBuoy, ShieldCheck, Sun, Type } from "lucide-react";
+import { AlertCircle, Bell, Bot, Check, EyeOff, Loader2, Moon, Palette, LifeBuoy, ShieldCheck, Sun, Type } from "lucide-react";
 import { AiModelPicker } from "@/components/ai-model-picker";
 import { ReportProblem } from "@/components/report-problem";
 import { AutoBlurSwitch, UsageCountSwitch } from "@/components/usage-count";
@@ -29,7 +30,7 @@ export default function SettingsPage() {
   const [fontFamily, setFontFamily] = useState("TikTokSans-Regular");
   const [fontSize, setFontSize] = useState(24);
   const [fontColor, setFontColor] = useState("#FFFFFF");
-  const [completionEmails, setCompletionEmails] = useState(true);
+  const [notifyMe, setNotifyMe] = useState(true);
   const [availableFonts, setAvailableFonts] = useState<FontOption[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isFetching, setIsFetching] = useState(true);
@@ -93,7 +94,7 @@ export default function SettingsPage() {
           setFontFamily(data.fontFamily);
           setFontSize(data.fontSize);
           setFontColor(data.fontColor);
-          setCompletionEmails(data.notifyOnCompletion ?? true);
+          setNotifyMe(data.notifyOnCompletion ?? true);
           setSavedSnapshot(JSON.stringify([data.fontFamily, data.fontSize, data.fontColor, data.notifyOnCompletion ?? true]));
         }
       } catch (error) {
@@ -126,7 +127,7 @@ export default function SettingsPage() {
           fontFamily,
           fontSize,
           fontColor,
-          notifyOnCompletion: completionEmails,
+          notifyOnCompletion: notifyMe,
         }),
       });
 
@@ -136,7 +137,7 @@ export default function SettingsPage() {
       }
 
       track("preferences_saved");
-      setSavedSnapshot(JSON.stringify([fontFamily, fontSize, fontColor, completionEmails]));
+      setSavedSnapshot(JSON.stringify([fontFamily, fontSize, fontColor, notifyMe]));
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
     } catch (error) {
@@ -161,7 +162,7 @@ export default function SettingsPage() {
   if (!session?.user) return null;
 
 
-  const dirty = savedSnapshot !== null && savedSnapshot !== JSON.stringify([fontFamily, fontSize, fontColor, completionEmails]);
+  const dirty = savedSnapshot !== null && savedSnapshot !== JSON.stringify([fontFamily, fontSize, fontColor, notifyMe]);
   // The save bar only appears once there's something to save (and briefly to confirm it).
   const showSaveBar = dirty || isLoading || success;
 
@@ -181,6 +182,16 @@ export default function SettingsPage() {
 
         <Section icon={<EyeOff className="size-4" />} title="Auto-blur" description="Keeps clips safe for TikTok, Shorts and Instagram. Saved as soon as you choose.">
           <AutoBlurSwitch />
+        </Section>
+
+        <Section icon={<Bell className="size-4" />} title="Notifications" description="Shown by Windows on this PC, also when LocalClip is behind other windows.">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <Label htmlFor="notify" className="text-sm">Tell me when clips are ready</Label>
+              <p className="mt-1 text-xs text-muted-foreground">Also when a video could not be finished. Runs under a minute stay quiet.</p>
+            </div>
+            <Switch id="notify" checked={notifyMe} disabled={isFetching || isLoading} onCheckedChange={setNotifyMe} />
+          </div>
         </Section>
 
         <Section icon={<ShieldCheck className="size-4" />} title="Privacy" description="The only thing LocalClip reports. Saved as soon as you choose.">
