@@ -7,6 +7,7 @@ import pytest
 from src.caption_templates import CAPTION_TEMPLATES
 from src.editor_document import CaptionStyle, EditDocument, write_ass
 from src.media.captions import build_assemblyai_ass_subtitles
+from src.services.editor_service import opening_captions
 
 INSPECTOR = Path(__file__).parents[3] / "frontend/src/components/editor/inspector.tsx"
 
@@ -49,3 +50,26 @@ def test_a_look_is_drawn_exactly_like_in_the_clip_editor(tmp_path, look):
 def test_a_long_caption_wraps_instead_of_running_off_the_picture(tmp_path):
     _, lines = _captions(tmp_path, "default", ["unbelievable", "extraordinary", "championship", "performance"])
     assert lines and all("\\N" in line for line in lines)
+
+
+@pytest.mark.parametrize("name", CAPTION_TEMPLATES)
+def test_the_editor_opens_a_clip_with_the_captions_it_was_made_with(name):
+    template = CAPTION_TEMPLATES[name]
+    style = CaptionStyle.model_validate(opening_captions({"caption_template": name}))
+    assert (style.font, style.color, style.accent) == (
+        template["font_family"], template["font_color"], template["highlight_color"]
+    )
+    assert (style.background, style.uppercase, style.wordsPerLine) == (
+        template["background"], template["uppercase"], template["max_words_per_line"]
+    )
+    assert abs(style.y - template["position_y"]) < 0.05
+    chosen = CaptionStyle.model_validate(opening_captions(
+        {"caption_template": name, "font_family": "My own font", "font_color": "#123456", "font_size": 20}, 0.3
+    ))
+    assert (chosen.font, chosen.color) == (template["font_family"], "#123456")
+    assert chosen.size < style.size and chosen.y < 0.35
+
+
+def test_key_words_are_lit_in_looks_that_do_not_follow_the_voice(tmp_path):
+    _, lines = _captions(tmp_path, "clean", ["that", "was", "insane", "chat"])
+    assert lines[0].count("15CCFA") == 1  # "insane" in the look's yellow

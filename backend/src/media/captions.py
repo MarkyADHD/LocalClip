@@ -355,7 +355,7 @@ def build_assemblyai_ass_subtitles(
     glow = bool(template.get("glow"))
     has_outline = template.get("stroke_color") is not None
     # Emphasis colouring only makes sense when something distinguishes words.
-    enable_emphasis = animation != "none" or bool(highlight_words)
+    enable_emphasis = animation != "none" or bool(highlight_words) or bool(template.get("editor"))
 
     primary = hex_to_ass_color(effective_font_color)
     highlight = hex_to_ass_color(template.get("highlight_color"), "#FFE000")

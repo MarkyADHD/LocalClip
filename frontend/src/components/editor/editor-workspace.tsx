@@ -16,6 +16,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ClipCover } from "@/components/app/clip-cover";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -498,17 +499,10 @@ export function EditorWorkspace({
                         active && "bg-accent ring-1 ring-brand",
                       )}
                     >
-                      <span
-                        aria-hidden
-                        className="flex h-14 w-9 shrink-0 items-center justify-center overflow-hidden rounded bg-muted text-muted-foreground"
-                        style={{
-                          backgroundImage: `url(/api/tasks/${taskId}/clips/${c.id}/editor/media/thumbnails.jpg)`,
-                          backgroundSize: "auto 100%",
-                          backgroundPosition: "center",
-                        }}
-                      >
-                        <Film className="size-3.5 opacity-40" />
-                      </span>
+                      <ClipCover
+                        src={`/api/tasks/${taskId}/clips/${c.id}/file?v=${encodeURIComponent(c.filename)}`}
+                        className="h-14 w-9 shrink-0 rounded"
+                      />
                       <button
                         className="min-w-0 flex-1 text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
                         onClick={() => void switchClip(c.id)}
