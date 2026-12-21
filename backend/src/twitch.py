@@ -1,6 +1,7 @@
 """Twitch and Kick VODs and clips: download with yt-dlp, and Twitch chat replay as a clip signal."""
 
 import asyncio
+import contextlib
 import json
 import logging
 import re
@@ -102,6 +103,11 @@ def download_stream_video(url: str) -> Path:
         ))
     except yt_dlp.utils.DownloadError as exc:
         raise RuntimeError(plain_error(exc)) from exc
+    finally:
+        # Cancelled or failed: ffmpeg can't carry on from a partial file, and it can be many GB.
+        for part in out_dir.glob(f"{video_id}.*part"):
+            with contextlib.suppress(OSError):
+                part.unlink()
     if not target.exists():
         raise RuntimeError("Download finished but no MP4 was written")
     # When the connection drops for good, ffmpeg skips every segment left and still says it worked: that half VOD
