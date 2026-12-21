@@ -27,6 +27,7 @@ from .config import Config, get_config
 from .local_models import ensure_local_server
 from .runtime_settings import apply_settings_to_process_env
 from .taste import taste_note
+from .twitch import SIGNAL_CANDIDATES_PER_HOUR
 
 logger = logging.getLogger(__name__)
 
@@ -73,8 +74,6 @@ TRANSCRIPT_LINE_PATTERN = re.compile(
     r"^\[(\d{1,3}:\d{2}(?::\d{2})?)\s*-\s*(\d{1,3}:\d{2}(?::\d{2})?)\]\s*(.*)$"
 )
 SIGNAL_LINE_PATTERN = re.compile(r"^- \[(?P<start>\d{1,3}:\d{2}(?::\d{2})?)\s*-")
-# Strong signals no window picked become rerank candidates, up to this many per stream hour.
-SIGNAL_CANDIDATES_PER_HOUR = 2
 CROWD_SIGNAL_PATTERN = re.compile(
     r"^- \[(?P<start>\d{1,3}:\d{2}(?::\d{2})?)\s*-\s*(?P<end>\d{1,3}:\d{2}(?::\d{2})?)\]"
     r"\s*score=(?P<score>[\d.]+):\s*(?P<reason>.*(?:chat|CLIP THAT|loud|heard in the audio|most replayed).*)$"

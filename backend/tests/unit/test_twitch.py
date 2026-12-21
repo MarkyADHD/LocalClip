@@ -28,6 +28,23 @@ def test_hellos_at_the_start_of_a_stream_are_not_a_moment():
     assert len(lines) == 1 and lines[0].startswith("- [50:0"), lines
 
 
+def test_the_biggest_chat_spikes_of_a_busy_stream_stand_out():
+    """A 3 hour stream had 80 spikes, all worth the same, so the first few of the stream won."""
+    from src.twitch import chat_lines
+
+    chat = [(t / 2, "hi") for t in range(0, 14400)]
+    chat += [(300 + 300 * n + i * 0.05, "what") for n in range(20) for i in range(150 if n in (12, 15, 18) else 60)]
+    lines = chat_lines(sorted(chat), 7200, "Kick")
+    big = [i for i, line in enumerate(lines) if "score=5.0" in line and "biggest reactions" in line]
+    assert len(lines) == 20 and set(big) >= {12, 15, 18} and len(big) == 4, lines
+
+
+def test_a_channels_own_laughing_emote_counts():
+    from src.twitch import CHAT_EMOTES
+
+    assert CHAT_EMOTES.search("wideKEKW") and CHAT_EMOTES.search("n3onLUL") and not CHAT_EMOTES.search("eclipse")
+
+
 def test_quiet_chat_reactions_become_signals(monkeypatch):
     """A small channel never has a chat spike; a couple of viewers reacting together is its signal."""
     from src import twitch

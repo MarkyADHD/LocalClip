@@ -5,6 +5,7 @@ import contextlib
 import json
 import logging
 import re
+import statistics
 import subprocess
 import tempfile
 import time
@@ -24,8 +25,10 @@ from .media.timeline import spike_spans
 
 logger = logging.getLogger(__name__)
 
+SIGNAL_CANDIDATES_PER_HOUR = 2  # big signals no AI pick covers that the rerank also judges (ai.py)
+
 TWITCH_VOD = re.compile(r"^https?://(?:www\.|m\.)?twitch\.tv/(?:[^/]+/)?videos?/(\d+)", re.I)
-CHAT_EMOTES = re.compile(r"\b(LUL|KEKW|OMEGALUL|LMAO+|LOL+|Pog\w*|POGGERS|W+|L+|clip|monkaS|ICANT|Clap|EZ)\b|\?{2,}|[😂🤣💀😭]+", re.I)
+CHAT_EMOTES = re.compile(r"\b(LUL|KEKW|OMEGALUL|LMAO+|LOL+|Pog\w*|POGGERS|W+|L+|clip|monkaS|ICANT|Clap|EZ)\b|\?{2,}|(?-i:\b[a-z\d]+(?:KEKW|LULW?|OMEGALUL|Pog\w*)\b)|[😂🤣💀😭]+", re.I)
 
 
 TWITCH_CLIP = re.compile(
@@ -193,7 +196,7 @@ def fetch_chat(video_id: str, duration: float) -> List[Tuple[float, str]]:
 
 
 def chat_spikes(messages, duration: float, lag: float = 8.0, window: int = 300, z: float = 2.5):
-    """Seconds where chat exploded: messages + emote bursts per second, smoothed, compared with a
+    """[start, end, strength] where chat exploded: messages + emote bursts per second, smoothed, compared with a
     rolling 5-min median. Shifted back ~8 s because chat reacts after the moment."""
     n = int(duration) + 1
     rate = [0.0] * n
@@ -202,7 +205,13 @@ def chat_spikes(messages, duration: float, lag: float = 8.0, window: int = 300, 
         if 0 <= i < n:
             rate[i] += 1 + 2 * len(CHAT_EMOTES.findall(text))
     smooth = [sum(rate[max(0, i - 2):i + 3]) / 5 for i in range(n)]
-    return spike_spans(smooth, window=window, z=z, floor=0.5, min_value=1)
+    spikes = []
+    for a, b in spike_spans(smooth, window=window, z=z, floor=0.5, min_value=1):
+        start, end = int(a), int(b)
+        usual = statistics.median(smooth[max(0, start - window // 2):end + window // 2])
+        # Per square root: a chat of 10 messages a second wobbles by a few on its own, a chat of 1 doesn't.
+        spikes.append([a, b, (max(smooth[start:end]) - usual) / (usual + 1) ** 0.5])
+    return spikes
 
 
 def quiet_chat_bursts(messages, gap: float = 20.0, before: float = 20.0):
@@ -245,13 +254,17 @@ def chat_lines(messages, duration: float, site: str) -> List[str]:
     """Signal lines for the moments viewers reacted to, from (second, text) chat messages."""
     # A stream opens with everyone saying hello, which is the biggest spike of a calm chat and never a clip.
     opening = 120 if duration > 3600 else 0
-    spans = [(a, b) for a, b in chat_spikes(messages, duration) if a >= opening]
+    spans = [spike for spike in chat_spikes(messages, duration) if spike[0] >= opening]
+    # A busy chat has dozens of spikes. Marking the biggest tells the AI which ones matter.
+    most = max(3, round(duration / 3600 * SIGNAL_CANDIDATES_PER_HOUR))
+    big = {a for a, _, _ in sorted(spans, key=lambda spike: -spike[2])[:most]} if len(spans) > most else set()
     # Under a message every 20 s a spike is impossible, so a few viewers reacting together counts.
     bursts = quiet_chat_bursts(messages) if len(messages) < duration / 20 else []
     logger.info("%s chat: %s messages, %s spikes, %s small bursts", site, len(messages), len(spans), len(bursts))
     return [
-        f"- [{timestamp_label(a)} - {timestamp_label(b)}] score=4.0: {site} chat exploded here (viewers reacted to this moment)"
-        for a, b in spans
+        f"- [{timestamp_label(a)} - {timestamp_label(b)}] score={5.0 if a in big else 4.0}: {site} chat exploded here "
+        f"({'one of the biggest reactions of the stream' if a in big else 'viewers reacted to this moment'})"
+        for a, b, _ in spans
     ] + [
         f"- [{timestamp_label(a)} - {timestamp_label(b)}] score=3.0: viewers reacted in chat (quiet chat, so this stands out); "
         f"they wrote: {' / '.join(quotes)}"

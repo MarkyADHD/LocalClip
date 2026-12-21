@@ -203,7 +203,7 @@ For the stream templates, LocalClip samples 16 frames across the clip and runs a
 
 ### Twitch chat as a signal
 
-LocalClip downloads the VOD's chat replay from Twitch's public API. It counts messages and emote bursts per second, shifted back ~8 seconds because chat reacts after the moment. Then it flags the seconds well above the rolling 5-minute median. Those spikes go to the AI as hints like "Twitch chat exploded here." See `backend/src/twitch.py`.
+LocalClip downloads the VOD's chat replay from Twitch's public API. It counts messages and emote bursts per second, shifted back ~8 seconds because chat reacts after the moment. Then it flags the seconds well above the rolling 5-minute median. Those spikes go to the AI as hints like "Twitch chat exploded here." In a busy chat the biggest ones are marked, two per stream hour. See `backend/src/twitch.py`.
 
 Kick VODs get the same treatment from their chat replay. See `backend/src/kick_signals.py`.
 
