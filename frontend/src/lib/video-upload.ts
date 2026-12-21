@@ -71,31 +71,25 @@ async function requestUploadAuthorization(): Promise<UploadAuthorization> {
   return response.json() as Promise<UploadAuthorization>;
 }
 
-export async function uploadVideoFile(file: File): Promise<string> {
-  const uploadAuthorization = await requestUploadAuthorization();
-  if (!uploadAuthorization.directUpload) {
-    return uploadVideoFileViaProxy(file);
-  }
+/** Sends the file itself (no form around it), so the backend writes it to disk once; `onProgress` gets 0..1. */
+export async function uploadVideoFile(file: File, onProgress?: (fraction: number) => void): Promise<string> {
+  const authorization = await requestUploadAuthorization();
+  const response = await sendFile(
+    `${authorization.directUpload ? authorization.uploadUrl : "/api/upload"}?name=${encodeURIComponent(file.name)}`,
+    authorization.directUpload ? authorization.headers : {},
+    file,
+    onProgress,
+  );
 
-  const formData = new FormData();
-  formData.append("video", file);
-
-  const uploadResponse = await fetch(uploadAuthorization.uploadUrl, {
-    method: "POST",
-    headers: uploadAuthorization.headers,
-    body: formData,
-  });
-
-  if (!uploadResponse.ok) {
+  if (!response.ok) {
     const fallbackMessage =
-      uploadResponse.status === 413
+      response.status === 413
         ? "Uploaded file is too large."
-        : `Upload error: ${uploadResponse.status}`;
-    const uploadError = await parseApiError(uploadResponse, fallbackMessage);
-    throw new Error(formatSupportMessage(uploadError));
+        : `Upload error: ${response.status}`;
+    throw new Error(formatSupportMessage(await parseApiError(response, fallbackMessage)));
   }
 
-  const uploadResult = await uploadResponse.json();
+  const uploadResult = await response.json();
   if (typeof uploadResult.video_path !== "string" || !uploadResult.video_path) {
     throw new Error("Upload finished without a video path. Please try again.");
   }
@@ -103,28 +97,22 @@ export async function uploadVideoFile(file: File): Promise<string> {
   return uploadResult.video_path;
 }
 
-export async function uploadVideoFileViaProxy(file: File): Promise<string> {
-  const formData = new FormData();
-  formData.append("video", file);
-
-  const uploadResponse = await fetch("/api/upload", {
-    method: "POST",
-    body: formData,
+// XMLHttpRequest because fetch() can't say how much has been sent.
+function sendFile(url: string, headers: Record<string, string>, file: File, onProgress?: (fraction: number) => void) {
+  return new Promise<Response>((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", url);
+    for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value);
+    request.setRequestHeader("Content-Type", "application/octet-stream");
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total) onProgress?.(event.loaded / event.total);
+    };
+    request.onload = () =>
+      resolve(new Response(request.responseText, {
+        status: request.status,
+        headers: { "Content-Type": request.getResponseHeader("Content-Type") ?? "application/json" },
+      }));
+    request.onerror = () => reject(new Error("The upload was interrupted. Is there enough free disk space? Try again."));
+    request.send(file);
   });
-
-  if (!uploadResponse.ok) {
-    const fallbackMessage =
-      uploadResponse.status === 413
-        ? "Uploaded file is too large."
-        : `Upload error: ${uploadResponse.status}`;
-    const uploadError = await parseApiError(uploadResponse, fallbackMessage);
-    throw new Error(formatSupportMessage(uploadError));
-  }
-
-  const uploadResult = await uploadResponse.json();
-  if (typeof uploadResult.video_path !== "string" || !uploadResult.video_path) {
-    throw new Error("Upload finished without a video path. Please try again.");
-  }
-
-  return uploadResult.video_path;
 }

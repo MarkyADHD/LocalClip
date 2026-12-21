@@ -10,17 +10,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const formData = await request.formData();
   const apiUrl =
     process.env.BACKEND_INTERNAL_URL ||
     process.env.NEXT_PUBLIC_API_URL ||
     "http://localhost:8000";
   const normalizedApiUrl = apiUrl.replace(/\/$/, "");
-  const upstream = await fetch(`${normalizedApiUrl}/upload`, {
+  const upstream = await fetch(`${normalizedApiUrl}/upload${new URL(request.url).search}`, {
     method: "POST",
-    headers: buildBackendAuthHeaders(session.user.id),
-    body: formData,
-  });
+    headers: {
+      ...buildBackendAuthHeaders(session.user.id),
+      "Content-Type": request.headers.get("content-type") ?? "application/octet-stream",
+    },
+    body: request.body, // streamed: a video doesn't fit in memory
+    duplex: "half", // Node needs this to send a streamed body
+  } as RequestInit);
 
   return new Response(upstream.body, {
     status: upstream.status,

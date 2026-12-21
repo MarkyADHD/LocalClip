@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, cast
 import logging
 import asyncio
+import shutil
 import uuid
 import aiofiles
 
@@ -63,6 +64,40 @@ async def _write_upload_to_disk(
     except Exception:
         if target_path.exists():
             target_path.unlink(missing_ok=True)
+        raise
+
+
+async def save_raw_upload(request: Request, target_path: Path, max_bytes: int) -> None:
+    """Write the request's body (the file itself, no form around it) straight to its place.
+
+    A form upload is first written to the system's temp folder and then copied: a 100 GB recording needed
+    200 GB free and twice the time.
+    """
+    size = int(request.headers.get("content-length") or 0)
+    if size > max_bytes:
+        raise HTTPException(status_code=413, detail="Uploaded file is too large")
+    free = shutil.disk_usage(target_path.parent).free
+    if size > free - 1024**3:  # leave Windows 1 GB
+        raise HTTPException(
+            status_code=507,
+            detail=f"Not enough disk space: this video needs {size / 1024**3:.1f} GB and {free / 1024**3:.1f} GB is free.",
+        )
+    written, buffer = 0, bytearray()
+    try:
+        async with aiofiles.open(target_path, "wb") as destination:
+            async for chunk in request.stream():
+                written += len(chunk)
+                if written > max_bytes:
+                    raise HTTPException(status_code=413, detail="Uploaded file is too large")
+                buffer += chunk
+                if len(buffer) >= 4 * 1024 * 1024:
+                    await destination.write(bytes(buffer))
+                    buffer.clear()
+            await destination.write(bytes(buffer))
+        if not written:
+            raise HTTPException(status_code=400, detail="No video file provided")
+    except BaseException:  # also when the browser goes away halfway
+        target_path.unlink(missing_ok=True)
         raise
 
 
@@ -283,10 +318,17 @@ async def get_broll_status():
 
 @router.post("/upload")
 async def upload_video(request: Request, db: AsyncSession = Depends(get_db)):
-    """Upload a video to the server."""
+    """Upload a video to the server: the file as the request body with ?name=, or a form with a "video" field."""
     try:
         await _get_authenticated_user_id(request, db)
         config = get_config()
+        name = request.query_params.get("name")
+        if name:
+            uploads_dir = Path(config.temp_dir) / "uploads"
+            uploads_dir.mkdir(parents=True, exist_ok=True)
+            video_path = uploads_dir / f"{uuid.uuid4()}{Path(name).suffix}"
+            await save_raw_upload(request, video_path, config.max_video_upload_bytes)
+            return {"message": "Video uploaded successfully", "video_path": f"upload://{video_path.name}"}
 
         # Get the form data
         form_data = await request.form()
