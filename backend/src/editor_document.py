@@ -512,6 +512,7 @@ ScriptType: v4.00+
 PlayResX: {width}
 PlayResY: {height}
 WrapStyle: 2
+Kerning: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
@@ -659,6 +660,8 @@ def run_render(
                         status_path, {"status": "rendering", "progress": percent}
                     )
                     time.sleep(0.25)
+                if cancel_path.exists():  # cancelled as it ended: not a failure
+                    raise InterruptedError("Export cancelled")
                 if process.returncode:
                     log.seek(0)
                     raise RuntimeError("Video rendering failed: " + log.read()[-1500:])

@@ -65,13 +65,13 @@ Shortcuts: Space or K plays/pauses; arrows step frames; Shift+arrows jump one se
 J/L jump two seconds; Home/End go to the start/end; Ctrl+scroll zooms the timeline;
 I/O set boundaries; S splits; Del removes the selected segment; Ctrl/Cmd+Z undoes;
 Ctrl/Cmd+Shift+Z redoes; Ctrl/Cmd+S saves. Shortcuts are inactive in text fields and
-dialogs.
+dialogs, except Ctrl/Cmd+S.
 
 ## Export
 
 The export dialog shows dimensions, edited duration, audio state, and approximate
-file size. TikTok, Reels, and Shorts presets set target bitrates; the selected
-framing controls the output aspect ratio.
+file size. TikTok, Reels and Shorts get the same file (H.264, CRF 18); the platform
+only changes the size estimate. The selected framing controls the output aspect ratio.
 
 Export always renders on the PC with the worker (FFmpeg/libass) and produces
 H.264/AAC MP4. Jobs keep running when the editor closes and reappear in the export
@@ -99,7 +99,8 @@ under `TEMP_DIR/editor/<hash-of-task-clip-and-source-version>/`:
 - Export request snapshots, progress/status, cancellation markers, and MP4 outputs.
 
 Back up this volume with generated clips. Removing it removes saved drafts and
-exports. Undo history and saved caption presets are local to the browser; the
+exports. The hourly clean-up removes the folder of a clip that was deleted or
+re-rendered (a new clip file) a day ago. Undo history and saved caption presets are local to the browser; the
 current draft is shared across devices. A changed original filename creates a new
 editing baseline rather than applying old offsets to different media.
 

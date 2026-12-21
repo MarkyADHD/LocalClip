@@ -12,6 +12,7 @@ import json
 import subprocess
 import uuid
 
+from ..repositories.edit_transaction import TaskCancelled
 from ..utils.async_helpers import run_in_thread
 from ..twitch import (
     align_vod_clip, chat_signal_lines, clips_from_vod, download_stream_video, get_stream_source, get_twitch_video_id,
@@ -517,6 +518,10 @@ class VideoService:
 
             if imported_clip:
                 manual_range = (0, math.ceil(file_duration or 60))
+            elif manual_range and file_duration:  # a picked range is kept inside the video
+                if manual_range[0] >= file_duration - 1:
+                    raise ValueError("That moment is past the end of the video.")
+                manual_range = (manual_range[0], min(manual_range[1], math.ceil(file_duration)))
 
             # Step 2: Generate transcript
             if should_cancel and await should_cancel():
@@ -602,6 +607,8 @@ class VideoService:
                         transcript,
                         chat_lines,
                     )
+                except TaskCancelled:
+                    raise
                 except Exception as exc:
                     logger.warning("Clip signal extraction failed: %s", exc)
                     clip_signals = None
@@ -642,7 +649,14 @@ class VideoService:
             transcript_data = load_cached_transcript_data(video_path)
             for segment in raw_segments:
                 if isinstance(segment, dict):
-                    virality = segment.get("virality") or {}
+                    # The cached analysis keeps the flat fields below; without them a resumed run scored every clip 0.
+                    virality = segment.get("virality") or {
+                        "total_score": segment.get("virality_score", 0),
+                        **{key: segment.get(key, 0) for key in (
+                            "hook_score", "engagement_score", "value_score", "shareability_score"
+                        )},
+                        "hook_type": segment.get("hook_type"),
+                    }
                     if hasattr(virality, "model_dump"):
                         virality = virality.model_dump()
                     segment_payload = {
@@ -694,13 +708,16 @@ class VideoService:
             if imported_clip and source_type == "twitch":
                 segments_json[0]["hook_type"] = "twitch_clip"  # badged on the results page
 
-            if manual_range and segments_json and segments_json[0]["text"].strip():
-                try:  # a picked clip still gets a title and hashtags; it is fine without them
-                    segments_json[0]["hook_title"], segments_json[0]["hashtags"] = await title_clip(
-                        segments_json[0]["text"]
+            # A picked range, or a "clip that" the AI skipped, still gets a title and hashtags; fine without them.
+            for segment_payload in segments_json:
+                if segment_payload.get("hook_title") or not segment_payload["text"].strip():
+                    continue
+                try:
+                    segment_payload["hook_title"], segment_payload["hashtags"] = await title_clip(
+                        segment_payload["text"]
                     )
                 except Exception as exc:
-                    logger.warning("Could not title the picked clip: %s", exc)
+                    logger.warning("Could not title the clip: %s", exc)
 
             # Clips viewers already made on Twitch from this VOD sit beside the AI's picks (first search only;
             # Find more skips them because they are already clipped). Not kept in the cached analysis, so a

@@ -40,7 +40,7 @@ export function AiModelPicker() {
     setMessage(null);
     try {
       const response = await fetch("/api/ai-model", { cache: "no-store" });
-      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail || "Scan failed");
+      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail || "Could not look for models. Is LocalClip still running? Press Rescan to try again.");
       setChoices(await response.json());
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Scan failed");
@@ -116,7 +116,7 @@ export function AiModelPicker() {
           (scanning
             ? "Looking for Claude Code, Ollama, LM Studio, llama.cpp, Jan, KoboldCpp and other local servers..."
             : models.length
-              ? `${models.length} models found. Claude Code is the quickest and picks the best clips; local models keep everything on this PC.`
+              ? `${models.length} ${models.length === 1 ? "model" : "models"} found. Claude Code is the quickest and picks the best clips; local models keep everything on this PC.`
               : 'No models found. For a free one on this PC, install Ollama from ollama.com, run "ollama pull qwen3:8b", then press Rescan. Or install Claude Code and sign in with your Claude plan.')}
       </p>
     </div>

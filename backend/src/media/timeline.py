@@ -912,6 +912,14 @@ def build_keep_ranges_from_source_ranges(
     normalized_ranges = normalize_source_ranges(source_ranges)
     if not normalized_ranges:
         return []
+    # Parts of a cut-down moment end on whole seconds (MM:SS): finish each part's last word, not only the
+    # final part's (the caller extends that one), without running into the next part. A hook teaser
+    # (a jump back) is left as it is.
+    normalized_ranges = [
+        (start, min(extend_keep_ranges_to_sentence_boundary(video_path, [(start, end)])[-1][1], following[0]))
+        if following[0] >= end else (start, end)
+        for (start, end), following in zip(normalized_ranges, normalized_ranges[1:])
+    ] + normalized_ranges[-1:]
 
     keep_ranges: List[Tuple[float, float]] = []
     for range_start, range_end in normalized_ranges:

@@ -41,7 +41,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         return;
       }
       const target = event.target as HTMLElement | null;
-      const typing = target?.closest("input, textarea, select, [contenteditable=true], [role=dialog]");
+      const typing = target?.closest("input, textarea, select, [contenteditable=true], [role=dialog], [role=listbox], [role=menu]");
       if (!typing && !event.metaKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === "n") {
         event.preventDefault();
         router.push("/");
@@ -274,7 +274,7 @@ function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false} className="top-[18%] max-w-xl translate-y-0 gap-0 overflow-hidden p-0">
+      <DialogContent showCloseButton={false} aria-describedby={undefined} className="top-[18%] max-w-xl translate-y-0 gap-0 overflow-hidden p-0">
         <DialogTitle className="sr-only">Search</DialogTitle>
         <div className="flex items-center gap-3 border-b px-4">
           <Search className="size-4 text-muted-foreground" />

@@ -321,9 +321,9 @@ export default function ListPage() {
       <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
         <div>
           <h1 className="font-display text-3xl font-bold tracking-tight">Library</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
+          {!error && <p className="mt-1 text-sm text-muted-foreground">
             {tasks.length} {tasks.length === 1 ? "video" : "videos"} · hover a cover to preview it
-          </p>
+          </p>}
         </div>
         <div className="flex items-center gap-2">
           <div className="relative flex-1 md:w-72 md:flex-none">
@@ -392,7 +392,10 @@ export default function ListPage() {
         ) : error ? (
           <Alert>
             <AlertCircle className="h-4 w-4" />
-            <AlertDescription>{error}</AlertDescription>
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+              {error}
+              <Button size="sm" variant="outline" onClick={() => void refreshTasks().then(() => setError(null), (err: Error) => setError(err.message))}>Try again</Button>
+            </AlertDescription>
           </Alert>
         ) : tasks.length === 0 ? (
           <div className="flex flex-col items-center rounded-2xl border border-dashed px-6 py-20 text-center">

@@ -381,6 +381,21 @@ def test_clip_that_always_gets_a_clip():
     assert "no way he just did that" in result[0].text
 
 
+def test_clip_that_grows_a_pick_that_shares_its_lead_up_instead_of_repeating_it():
+    from src.ai import TranscriptSegment, _parse_transcript_lines, add_requested_clips
+
+    lines = _parse_transcript_lines(
+        "[00:01 - 00:04] okay chat we are back\n"
+        "[00:13 - 00:15] no way he drove into the train\n"
+        "[00:18 - 00:20] chat that was insane clip that\n"
+        "[00:29 - 00:38] alright lets go find the crew"
+    )
+    picked = TranscriptSegment(start_time="00:13", end_time="00:38", text="no way", hook_title="Train")
+    result = add_requested_clips([picked], lines)
+    assert [(s.start_time, s.end_time, s.hook_title) for s in result] == [("00:00", "00:38", "Train")]
+    assert result[0].text.startswith("okay chat we are back")
+
+
 def test_search_again_skips_ranges_already_clipped():
     kept = ai.drop_excluded_segments(
         [_segment("01:00", "01:40"), _segment("05:00", "05:40"), _segment("01:35", "02:10")],

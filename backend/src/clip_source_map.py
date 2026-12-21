@@ -40,14 +40,20 @@ def total_source_duration(ranges: Iterable[tuple[float, float]] | None) -> float
     return sum(end - start for start, end in normalize_source_ranges(ranges))
 
 
+KEEP_GAP_SECONDS = 30.0
+
+
 def join_cut_ranges(ranges: Iterable[tuple[float, float]] | None) -> List[SourceRange]:
     """Undo the cuts (pauses, fillers) inside a clip so cleanup can be redone from scratch.
 
-    A forward jump is a cut and is joined back; a backward jump is a hook teaser and stays.
+    A forward jump is a cut and is joined back; a backward jump is a hook teaser and stays, and so does a
+    jump of more than 30 s: the gap of a cut-down moment ("keep" parts), which joined would make a 90 s
+    clip several minutes long.
+    ponytail: clips don't record which jumps are keep gaps; a pause over 30 s in one clip stays cut.
     """
     joined: List[SourceRange] = []
     for start, end in normalize_source_ranges(ranges):
-        if joined and start >= joined[-1][1]:
+        if joined and joined[-1][1] <= start <= joined[-1][1] + KEEP_GAP_SECONDS:
             joined[-1] = (joined[-1][0], end)
         else:
             joined.append((start, end))

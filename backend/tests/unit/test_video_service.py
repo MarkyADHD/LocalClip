@@ -112,9 +112,14 @@ async def test_cached_text_regenerates_missing_word_timings(monkeypatch, tmp_pat
     monkeypatch.setattr(video_service_module, "load_cached_transcript_data", lambda _: None)
     transcribe = AsyncMock(return_value="Restored transcript")
     monkeypatch.setattr(VideoService, "generate_transcript", transcribe)
-    analysis = json.dumps({"most_relevant_segments": [{"start_time": "00:00", "end_time": "00:17", "text": "Cached segment"}], "summary": "Test", "key_topics": []})
-    await VideoService.process_video_complete(url="upload://source.mp4", source_type="video_url", cached_transcript="Cached transcript", cached_analysis_json=analysis)
+    analysis = json.dumps({"most_relevant_segments": [{
+        "start_time": "00:00", "end_time": "00:17", "text": "Cached segment", "hook_title": "Train",
+        "virality_score": 87, "hook_score": 22, "hook_type": "reaction",
+    }], "summary": "Test", "key_topics": []})
+    result = await VideoService.process_video_complete(url="upload://source.mp4", source_type="video_url", cached_transcript="Cached transcript", cached_analysis_json=analysis)
     transcribe.assert_awaited_once()
+    segment = result["segments_to_render"][0]  # a resume reuses the cached picks with their scores
+    assert (segment["virality_score"], segment["hook_score"], segment["hook_type"]) == (87, 22, "reaction")
 
 
 @pytest.mark.asyncio
@@ -166,6 +171,18 @@ async def test_a_picked_range_becomes_the_only_clip_without_asking_the_ai(monkey
         exclude_ranges=[(0, 30)], manual_range=(5985, 6021),
     )
     assert result["segments_to_render"][0]["hook_title"] is None  # still clipped, just untitled
+
+    # A range running past the end stops at the end; one starting after it says so.
+    result = await VideoService.process_video_complete(
+        url="upload://source.mp4", source_type="video_url", processing_mode="fast",
+        exclude_ranges=[(0, 30)], manual_range=(6990, 7020),
+    )
+    assert result["segments_to_render"][0]["end_time"] == "116:40"
+    with pytest.raises(ValueError, match="past the end"):
+        await VideoService.process_video_complete(
+            url="upload://source.mp4", source_type="video_url", processing_mode="fast",
+            exclude_ranges=[(0, 30)], manual_range=(7000, 7030),
+        )
 
 
 def test_cut_down_clip_text_is_only_its_parts():
@@ -223,7 +240,7 @@ async def test_twitch_clips_are_imported_whole_and_vod_clips_sit_beside_the_ai_p
     monkeypatch.setattr(video_service_module, "clips_from_vod", vod_clips)
     result = await VideoService.process_video_complete(url="https://www.twitch.tv/videos/42", source_type="twitch")
     ai, twitch_clip = result["segments_to_render"]
-    assert ai["start_time"] == "00:10"
+    assert (ai["start_time"], ai["hook_title"]) == ("00:10", "No Way")  # untitled picks ("clip that") get one
     assert (twitch_clip["start_time"], twitch_clip["end_time"], twitch_clip["source_ranges"]) == ("01:40", "02:10", [[100.0, 130.0]])
     assert (twitch_clip["hook_type"], twitch_clip["hook_title"]) == ("twitch_clip", "HE DID IT")
     assert "HE DID IT" not in result["analysis_json"]  # fetched fresh on a rerun, not cached
