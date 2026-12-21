@@ -21,7 +21,7 @@ from .media.timeline import spike_spans
 logger = logging.getLogger(__name__)
 
 TWITCH_VOD = re.compile(r"^https?://(?:www\.|m\.)?twitch\.tv/(?:[^/]+/)?videos?/(\d+)", re.I)
-CHAT_EMOTES = re.compile(r"\b(LUL|KEKW|OMEGALUL|LMAO+|LOL+|Pog\w*|POGGERS|W+|L+|clip|monkaS|ICANT|Clap|EZ)\b|\?{2,}", re.I)
+CHAT_EMOTES = re.compile(r"\b(LUL|KEKW|OMEGALUL|LMAO+|LOL+|Pog\w*|POGGERS|W+|L+|clip|monkaS|ICANT|Clap|EZ)\b|\?{2,}|[😂🤣💀😭]+", re.I)
 
 
 TWITCH_CLIP = re.compile(
@@ -207,12 +207,19 @@ def chat_signal_lines(url: str, duration: float) -> List[str]:
     except Exception as exc:
         logger.warning("Twitch chat fetch failed: %s", exc)
         return []
-    spans = chat_spikes(messages, duration)
+    return chat_lines(messages, duration, "Twitch")
+
+
+def chat_lines(messages, duration: float, site: str) -> List[str]:
+    """Signal lines for the moments viewers reacted to, from (second, text) chat messages."""
+    # A stream opens with everyone saying hello, which is the biggest spike of a calm chat and never a clip.
+    opening = 120 if duration > 3600 else 0
+    spans = [(a, b) for a, b in chat_spikes(messages, duration) if a >= opening]
     # Under a message every 20 s a spike is impossible, so a few viewers reacting together counts.
     bursts = quiet_chat_bursts(messages) if len(messages) < duration / 20 else []
-    logger.info("Twitch chat: %s messages, %s spikes, %s small bursts", len(messages), len(spans), len(bursts))
+    logger.info("%s chat: %s messages, %s spikes, %s small bursts", site, len(messages), len(spans), len(bursts))
     return [
-        f"- [{timestamp_label(a)} - {timestamp_label(b)}] score=4.0: Twitch chat exploded here (viewers reacted to this moment)"
+        f"- [{timestamp_label(a)} - {timestamp_label(b)}] score=4.0: {site} chat exploded here (viewers reacted to this moment)"
         for a, b in spans
     ] + [
         f"- [{timestamp_label(a)} - {timestamp_label(b)}] score=3.0: viewers reacted in chat (quiet chat, so this stands out); "
@@ -338,6 +345,7 @@ def vod_summary(video: dict) -> dict:
         "duration": video.get("duration", ""),
         "created_at": video.get("created_at", ""),
         "type": video.get("type", "archive"),
+        "stream_id": video.get("stream_id"),
     }
 
 
@@ -434,6 +442,20 @@ async def _helix_logged_in(path: str, **params) -> Optional[httpx.Response]:
             return None
         response = await _helix(auth, path, **params)
     return response
+
+
+async def live_stream_id() -> Optional[str]:
+    """Id of the stream the logged-in user has on air right now, else None."""
+    auth = _load_auth()
+    if not auth:
+        return None
+    response = await _helix_logged_in("streams", user_id=auth["user_id"])
+    if response is None:
+        return None
+    if response.status_code != 200:
+        raise TwitchLoginError(f"Twitch did not say whether you are live ({response.status_code})")
+    streams = response.json().get("data") or []
+    return streams[0]["id"] if streams else None
 
 
 def clip_summary(clip: dict) -> dict:

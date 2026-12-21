@@ -438,6 +438,33 @@ test("Twitch clips can be picked to import, and show as Twitch clips beside the 
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-preview.png` });
 });
 
+test("new streams can be set to clip themselves, and a switch that did not save flips back", async ({ page }) => {
+  await page.route("**/api/tasks/billing-summary", (route) => route.fulfill({ json: { monetization_enabled: false } }));
+  const vod = { id: "42", title: "ranked grind", url: "https://www.twitch.tv/videos/42", thumbnail: "", duration: "3h2m1s", created_at: "2026-11-20T18:00:00Z", type: "archive" };
+  await page.route("**/api/tasks/twitch/vods**", (route) => route.fulfill({ json: { configured: true, logged_in: true, name: "Marky", vods: [vod] } }));
+  let twitchDown = false;
+  const sent: unknown[] = [];
+  await page.route("**/api/tasks/twitch/auto-clip", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { enabled: false } });
+    if (twitchDown) return route.fulfill({ status: 502, json: { detail: "Could not reach Twitch" } });
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: route.request().postDataJSON() });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Pick one of your Twitch VODs or clips" }).click();
+  const autoClip = page.getByRole("switch", { name: "Clip my new streams automatically" });
+  await autoClip.click();
+  await expect(autoClip).toBeChecked();
+  expect(sent).toEqual([{ enabled: true }]);
+  await page.waitForTimeout(400);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-auto-clip.png` });
+
+  twitchDown = true;
+  await autoClip.click();
+  await expect(page.getByText("Could not reach Twitch")).toBeVisible();
+  await expect(autoClip).toBeChecked();
+});
+
 test("typing N in an open drop-down picks an option instead of leaving the page", async ({ page }) => {
   await page.goto("/tasks/one");
   await page.getByRole("combobox", { name: "Download format" }).click();

@@ -5,6 +5,8 @@ import { ExternalLink, Loader2, Twitch } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface Vod {
@@ -70,8 +72,12 @@ export interface Login {
   interval: number;
 }
 
-async function api<T>(path: string, method: "GET" | "POST" = "GET"): Promise<T> {
-  const response = await fetch(`/api/tasks/twitch/${path}`, { method, cache: "no-store" });
+async function api<T>(path: string, method: "GET" | "POST" = "GET", payload?: unknown): Promise<T> {
+  const response = await fetch(`/api/tasks/twitch/${path}`, {
+    method,
+    cache: "no-store",
+    ...(payload ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) } : {}),
+  });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.detail || body.error || "Twitch request failed");
   return body as T;
@@ -123,6 +129,39 @@ export function TwitchCode({ login }: { login: Login }) {
         Open the Twitch page again<ExternalLink className="size-3.5" />
       </a>
       <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Waiting for approval</p>
+    </div>
+  );
+}
+
+/** Clips each new stream by itself once it ends (backend/src/auto_clip.py). */
+function AutoClipSwitch() {
+  const [enabled, setEnabled] = useState<boolean | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<{ enabled: boolean }>("auto-clip").then((data) => setEnabled(data.enabled)).catch(() => {});
+  }, []);
+  const choose = async (next: boolean) => {
+    setEnabled(undefined); // off limits until saved: turning it on asks Twitch for the streams there already are
+    setError(null);
+    try {
+      await api("auto-clip", "POST", { enabled: next });
+      setEnabled(next);
+    } catch (err) {
+      setEnabled(!next);
+      setError(err instanceof Error ? err.message : "Could not save that setting");
+    }
+  };
+  return (
+    <div className="flex items-center justify-between gap-4 rounded-lg border bg-card p-3">
+      <div>
+        <Label htmlFor="auto-clip" className="text-sm">Clip my new streams automatically</Label>
+        <p className="mt-1 text-xs text-muted-foreground">
+          When a stream ends, LocalClip clips it with the look of your last clips. Works while LocalClip is open; a stream
+          that ended while it was closed is clipped the next time you open it.
+        </p>
+        {error && <p role="alert" className="mt-1 text-xs text-destructive">{error}</p>}
+      </div>
+      <Switch id="auto-clip" checked={enabled === true} disabled={enabled === undefined} onCheckedChange={choose} />
     </div>
   );
 }
@@ -213,6 +252,7 @@ export function TwitchVodPicker({ open, onOpenChange, onPick }: {
           </div>
         ) : (
           <>
+            <AutoClipSwitch />
             <Tabs value={kind} onValueChange={(value) => { setBusy(true); setListing({ ...listing, vods: undefined, clips: undefined, cursor: null }); setKind(value as Kind); }}>
               <TabsList>
                 <TabsTrigger value="vods">Streams</TabsTrigger>

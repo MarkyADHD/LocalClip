@@ -77,7 +77,7 @@ SIGNAL_LINE_PATTERN = re.compile(r"^- \[(?P<start>\d{1,3}:\d{2}(?::\d{2})?)\s*-"
 SIGNAL_CANDIDATES_PER_HOUR = 2
 CROWD_SIGNAL_PATTERN = re.compile(
     r"^- \[(?P<start>\d{1,3}:\d{2}(?::\d{2})?)\s*-\s*(?P<end>\d{1,3}:\d{2}(?::\d{2})?)\]"
-    r"\s*score=(?P<score>[\d.]+):\s*(?P<reason>.*(?:chat|CLIP THAT|loud|heard in the audio).*)$"
+    r"\s*score=(?P<score>[\d.]+):\s*(?P<reason>.*(?:chat|CLIP THAT|loud|heard in the audio|most replayed).*)$"
 )
 SPEAKER_PREFIX_PATTERN = re.compile(r"^Speaker [^:]+:\s*")
 
@@ -390,7 +390,7 @@ WHAT MAKES A GREAT STREAM CLIP (pick these):
 - Something HAPPENS: a clutch play, a big win, a hilarious fail or death, getting betrayed or ambushed, a jump scare, a lucky or unlucky drop, a bug or glitch, a close escape
 - A strong REACTION: screaming, rage, laughing fits, disbelief ("no way", "what?!"), panic, hype, stunned silence then an outburst
 - Funny interactions: a roast, banter with teammates, guests or chat, a running bit that pays off, a savage or absurd one-liner, a story that ends in a punchline
-- Moments chat or the streamer flagged: chat spikes, loud spikes, and "clip that" in the signals are strong evidence that something happened
+- Moments viewers or the streamer flagged: chat spikes, most replayed parts, loud spikes, and "clip that" in the signals are strong evidence that something happened
 - A clear arc in under a minute: a quick setup so the viewer knows what's at stake, the moment, and the reaction or punchline
 - In a transcript, these look like short excited lines, exclamations, swearing, laughter, rapid back-and-forth, sudden changes of tone, and lines that react to something on screen
 
@@ -851,10 +851,10 @@ def build_transcript_analysis_prompt(
     signal_section = ""
     if clip_signals:
         signal_section = (
-            "\n\nSignals measured from the stream (chat activity, audio loudness, the streamer "
+            "\n\nSignals measured from the stream (chat activity, replays, audio loudness, the streamer "
             "asking for a clip, reaction words):\n"
             f"{clip_signals}\n\n"
-            "Chat spikes, loud spikes and \"clip that\" mean something happened on screen even "
+            "Chat spikes, most replayed parts, loud spikes and \"clip that\" mean something happened on screen even "
             "when the transcript looks quiet: look closely at the lines just before them. A clip "
             "that covers a strong signal should usually score higher. Every final segment must "
             "still be a coherent contiguous transcript range."
@@ -1958,8 +1958,8 @@ def add_signal_candidates(
     for line in (clip_signals or "").splitlines():
         match = CROWD_SIGNAL_PATTERN.match(line.strip())
         reason = match.group("reason") if match else ""
-        # ponytail: score 4+ chat or audio reactions only; loud spikes fire on gunfire, "clip that" has its own path.
-        if not match or float(match.group("score")) < 4 or not re.search(r"chat|heard in the audio", reason):
+        # ponytail: score 4+ chat, replays or audio reactions only; loud spikes fire on gunfire, "clip that" has its own path.
+        if not match or float(match.group("score")) < 4 or not re.search(r"chat|heard in the audio|most replayed", reason):
             continue
         try:
             span = (

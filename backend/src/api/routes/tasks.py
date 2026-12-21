@@ -313,6 +313,12 @@ async def create_task(request: Request, db: AsyncSession = Depends(get_db)):
     if not isinstance(raw_source, dict) or not isinstance(raw_source.get("url"), str) or not raw_source["url"].strip():
         raise HTTPException(status_code=400, detail="Source URL is required")
     user_id = await _get_user_id_from_headers(request, db)
+    return await queue_new_task(data, user_id, db, getattr(request.app.state, "queue_adapter", JobQueue))
+
+
+async def queue_new_task(data: Dict[str, Any], user_id: str, db: AsyncSession, queue_adapter=JobQueue) -> Dict[str, Any]:
+    """Create a task from a create-task request body and enqueue it (also used by auto_clip.py)."""
+    raw_source = data["source"]
 
     # Get font options
     font_options = data.get("font_options", {})
@@ -392,7 +398,6 @@ async def create_task(request: Request, db: AsyncSession = Depends(get_db)):
                 )
 
                 # Enqueue job for worker
-                queue_adapter = getattr(request.app.state, "queue_adapter", JobQueue)
                 job_id = await queue_adapter.enqueue_processing_job(
                     "process_video_task",
                     processing_mode,

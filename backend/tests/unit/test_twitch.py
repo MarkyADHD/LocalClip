@@ -19,6 +19,15 @@ def test_chat_spike_found_and_shifted_back():
     assert len(spans) == 1 and spans[0][0] <= 300 <= spans[0][1] + 5, spans
 
 
+def test_hellos_at_the_start_of_a_stream_are_not_a_moment():
+    from src.twitch import chat_lines
+
+    chat = [(t, "hi") for t in range(0, 7200, 10)]
+    chat += [(start + i * 0.1, "hello LOL") for start in (45, 3008) for i in range(60)]
+    lines = chat_lines(sorted(chat), 7200, "YouTube")
+    assert len(lines) == 1 and lines[0].startswith("- [50:0"), lines
+
+
 def test_quiet_chat_reactions_become_signals(monkeypatch):
     """A small channel never has a chat spike; a couple of viewers reacting together is its signal."""
     from src import twitch

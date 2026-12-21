@@ -78,6 +78,9 @@ Blocking work (ffmpeg, downloads, transcription) is wrapped in `run_in_thread()`
    "My Twitch" on the home screen logs in with Twitch's device code flow (`TWITCH_CLIENT_ID`, a public app, no
    secret; tokens in `TEMP_DIR/twitch_login.json`) and lists the user's videos from Helix (`/tasks/twitch/*`); picking
    one just fills in its link. Its "Clips" tab lists the channel's clips (`/tasks/twitch/clips`).
+   Its "Clip my new streams automatically" switch (`auto_clip.py`, off by default, state in `TEMP_DIR/auto_clip.json`) has the
+   backend look every 5 min for a finished stream it has not clipped, and queue it with the options of the user's last clips
+   (`queue_new_task`), one at a time and never beside another generation.
    A Twitch or Kick clip link is imported whole, without the AI search (`is_stream_clip`), to edit like any clip. For a
    Twitch VOD with the Twitch login, the clips viewers made from it (`clips_from_vod`, Helix Get Clips, one per moment,
    up to 20) are added beside the AI's picks with `hook_type` `twitch_clip` (a "Twitch clip" badge); not on Find more.
@@ -86,6 +89,8 @@ Blocking work (ffmpeg, downloads, transcription) is wrapped in `run_in_thread()`
    screaming in the audio (sherpa-onnx CED-tiny, 2 s chunks, ~15 s per stream hour, model downloaded once to
    `TEMP_DIR/models/reactions`); those hints sit beside the loud spikes in `build_clip_signal_summary`.
    Both are kept beside the VOD (`twitch/<id>.chat.json`, `<stem>.reactions.json`), so a resume or Find more skips them.
+   YouTube videos get the same from `youtube_signals.py`: the live chat replay of a past stream (at most 10 min of fetching) and the
+   peaks of the "most replayed" graph, both through yt-dlp, kept as `<id>.viewers.json`.
 4. **AI analysis**: the LLM picks segments with virality scores; the prompts target stream
    moments (fails, clutches, reactions, chat spikes), not tutorials or talk. Default LLM is the Claude Code
    CLI (`LLM=claude-code:sonnet`, provider `claude-code` in `ai.py`); it uses the user's local

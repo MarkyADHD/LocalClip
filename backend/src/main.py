@@ -20,7 +20,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import usage_count
+from . import auto_clip, usage_count
 from .config import Config, get_config, set_config_override
 from .database import AsyncSessionLocal, close_db, configure_database, get_db, init_db
 from .mcp_server import create_mcp
@@ -77,6 +77,7 @@ def create_app(
 
             # Anonymous user count (see usage_count.py); retries in the background, off switch in Settings.
             app.state.usage_ping = asyncio.create_task(usage_count.ping())
+            app.state.auto_clip = asyncio.create_task(auto_clip.watch(queue_adapter))
 
             if mcp:
                 async with mcp.session_manager.run():
@@ -85,6 +86,8 @@ def create_app(
                 yield
         finally:
             logger.info("🛑 Shutting down LocalClip API...")
+            if watcher := getattr(app.state, "auto_clip", None):
+                watcher.cancel()
             await close_db()
             await queue_adapter.close_pool()
             logger.info("✅ Cleanup complete")
