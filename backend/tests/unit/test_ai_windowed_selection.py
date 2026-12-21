@@ -396,6 +396,22 @@ def test_clip_that_grows_a_pick_that_shares_its_lead_up_instead_of_repeating_it(
     assert result[0].text.startswith("okay chat we are back")
 
 
+def test_clip_that_after_a_cut_down_pick_does_not_repeat_its_end():
+    from src.ai import KeepPart, TranscriptSegment, _parse_transcript_lines, add_requested_clips
+
+    lines = _parse_transcript_lines(
+        "[09:20 - 09:32] the payoff of the long story\n"
+        "[09:33 - 09:50] oh my god he just did that\n"
+        "[10:00 - 10:03] chat clip that"
+    )
+    picked = TranscriptSegment(
+        start_time="06:00", end_time="09:32", text="a long story",
+        keep=[KeepPart(start_time="06:00", end_time="06:20"), KeepPart(start_time="09:20", end_time="09:32")],
+    )
+    result = add_requested_clips([picked], lines)
+    assert [(s.start_time, s.end_time) for s in result] == [("09:32", "10:03"), ("06:00", "09:32")]
+
+
 def test_search_again_skips_ranges_already_clipped():
     kept = ai.drop_excluded_segments(
         [_segment("01:00", "01:40"), _segment("05:00", "05:40"), _segment("01:35", "02:10")],

@@ -1917,6 +1917,10 @@ def add_requested_clips(
                     ),
                 })
                 continue
+        # One it can't grow (cut down to its best parts, or full) keeps its seconds; this clip starts after it.
+        for a, b in map(_segment_bounds_seconds, forced + selected):
+            if a < said_at and start < b < said_at:
+                start = b
         forced.append(
             TranscriptSegment(
                 start_time=_format_transcript_timestamp(start),
