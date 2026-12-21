@@ -23,7 +23,8 @@ from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
-WINDOW_SECONDS = 30 * 60  # one AI call per half hour of stream
+WINDOW_SECONDS = 40 * 60  # one AI call per half hour of stream, which also reads
+WINDOW_OVERLAP = 10 * 60  # this much of the next one, so a mission running past the end stays one scene
 SINGLE_WINDOW_MAX_SECONDS = 40 * 60
 MIN_SCORE = 60  # "Auto" length keeps every scene at least this good
 FILL_SCORE = 40  # a set length is filled with scenes at least this good, never with downtime
@@ -121,7 +122,7 @@ async def pick_scenes(
     if provider in {"ollama", "local"}:
         await asyncio.to_thread(ensure_local_server, provider, config.resolve_ollama_base_url(), config.local_llm_base_url)
     agent = build_agent(SceneList, SYSTEM_PROMPT)
-    windows = split_transcript_into_windows(transcript, WINDOW_SECONDS, 0, SINGLE_WINDOW_MAX_SECONDS)
+    windows = split_transcript_into_windows(transcript, WINDOW_SECONDS, WINDOW_OVERLAP, SINGLE_WINDOW_MAX_SECONDS)
     slots = asyncio.Semaphore(ANALYSIS_WINDOW_CONCURRENCY)
 
     async def run(window: dict) -> List[Scene]:
@@ -141,7 +142,13 @@ async def pick_scenes(
     if len(errors) == len(results):
         raise errors[0]
     lines = _parse_transcript_lines(transcript)
-    scenes = [s for result in results if not isinstance(result, BaseException) for s in ground_scenes(result, lines, duration)]
+    scenes = join_windows(
+        [
+            (window["start"], window["end"], ground_scenes(result, lines, duration))
+            for window, result in zip(windows, results)
+            if not isinstance(result, BaseException)
+        ]
+    )
     logger.info("Long form: the AI found %d scenes in %d windows", len(scenes), len(windows))
     return select_scenes(scenes, minutes)
 
@@ -167,6 +174,31 @@ def ground_scenes(scenes: List[Scene], lines: List[dict], duration: float) -> Li
         if end - start >= 10:
             grounded.append({"start": start, "end": end, "title": " ".join(scene.title.split())[:120], "score": scene.score})
     return grounded
+
+
+def join_windows(windows: List[tuple[float, float, List[dict]]]) -> List[dict]:
+    """One scene list from windows (start, end, scenes) that overlap: each scene once, and whole when a window's end cut it."""
+    joined: List[dict] = []
+    for i, (start, _, scenes) in enumerate(windows):
+        scenes = sorted(scenes, key=lambda s: s["start"])
+        before = joined[-1] if joined else None
+        if before and i and before["end"] > start:  # the scene that was under way when this window began
+            cut_short = before["end"] >= windows[i - 1][1] - 5
+            rest = []
+            for scene in scenes:
+                shared = min(scene["end"], before["end"]) - max(scene["start"], before["start"])
+                if shared > (scene["end"] - scene["start"]) / 2:
+                    continue
+                if cut_short and shared > LEAD_IN + TAIL:
+                    before.update(end=scene["end"], score=max(before["score"], scene["score"]))
+                    cut_short = False
+                else:
+                    rest.append(scene)
+            scenes = rest
+        # What starts in the next window's own part is the next window's: it reads that scene to its end.
+        until = windows[i + 1][0] if i + 1 < len(windows) and windows[i + 1][0] < windows[i][1] else float("inf")
+        joined += [s for s in scenes if s["start"] + LEAD_IN < until]
+    return joined
 
 
 def select_scenes(scenes: List[dict], minutes: int) -> List[dict]:
