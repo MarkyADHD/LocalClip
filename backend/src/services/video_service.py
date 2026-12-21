@@ -50,9 +50,31 @@ from ..ai import _format_minutes_label, get_most_relevant_parts_by_transcript, k
 from ..claude_code import check_signed_in
 from ..highlights import CLEAN, pick_cuts, pick_scenes, project_words
 from ..config import get_config
+from ..downloads import download_progress
 
 logger = logging.getLogger(__name__)
 UPLOAD_URL_PREFIX = "upload://"
+
+
+async def _with_download_progress(download: Awaitable[Any], progress_callback) -> Any:
+    """Await a download while telling the user how far it is (10-30% of the whole job)."""
+    if not progress_callback:
+        return await download
+    seen = {"fraction": 0.0}
+    token = download_progress.set(lambda fraction: seen.update(fraction=fraction))
+    task = asyncio.ensure_future(download)  # copies the context, so the download's thread finds the callback
+    download_progress.reset(token)
+    shown = 0
+    try:
+        while not (await asyncio.wait({task}, timeout=2))[0]:
+            percent = int(seen["fraction"] * 100)
+            if percent > shown:  # YouTube downloads sound after picture, so the fraction starts over: don't go back
+                shown = percent
+                await progress_callback(10 + percent // 5, f"Downloading video... {percent}%", "processing")
+    except BaseException:
+        task.cancel()
+        raise
+    return task.result()
 
 
 class VideoService:
@@ -491,11 +513,11 @@ class VideoService:
                             f"Maximum allowed duration is {mins} minutes."
                         )
 
-                video_path = await VideoService.download_video(url, task_id=task_id)
+                video_path = await _with_download_progress(VideoService.download_video(url, task_id=task_id), progress_callback)
                 if not video_path:
                     raise Exception("Failed to download video")
             elif source_type in ("twitch", "kick"):
-                video_path = await run_in_thread(download_stream_video, url)
+                video_path = await _with_download_progress(run_in_thread(download_stream_video, url), progress_callback)
             else:
                 video_path = VideoService.resolve_local_video_path(url)
                 if not video_path.exists():

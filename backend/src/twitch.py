@@ -15,6 +15,7 @@ import httpx
 import numpy as np
 
 from .config import get_config
+from .downloads import download_stream, plain_error
 from .utils.async_helpers import raise_if_cancelled
 from .media.timeline import spike_spans
 
@@ -80,6 +81,8 @@ def download_stream_video(url: str) -> Path:
     (or SOURCE_KEEP_DAYS pass), so a retry or "+30s" doesn't re-download hours of video."""
     import yt_dlp
 
+    from .clip_editor import _ffprobe_duration
+
     source = get_stream_source(url)
     if not source:
         raise ValueError("Not a Twitch or Kick VOD or clip link")
@@ -89,19 +92,25 @@ def download_stream_video(url: str) -> Path:
     target = out_dir / f"{video_id}.mp4"
     if target.exists() and target.stat().st_size > 0:
         return target
-    with yt_dlp.YoutubeDL(_ydl_opts(
-        format="b/bv*+ba",
-        outtmpl=str(out_dir / f"{video_id}.%(ext)s"),
-        merge_output_format="mp4",
-        # Twitch serves fMP4 HLS that yt-dlp's native HLS downloader rejects; ffmpeg handles it.
-        external_downloader={"m3u8": "ffmpeg"},
-        # ffmpeg skips a segment that fails once (a CDN hiccup) and still exits 0, so the VOD was kept with
-        # seconds missing. Retrying the segment fixes the usual brief failure.
-        external_downloader_args={"ffmpeg_i": ["-seg_max_retry", "10"]},
-    )) as ydl:
-        ydl.download([url])
+    try:
+        expected = download_stream(url, **_ydl_opts(
+            format="b/bv*+ba",
+            outtmpl=str(out_dir / f"{video_id}.%(ext)s"),
+            merge_output_format="mp4",
+        ))
+    except yt_dlp.utils.DownloadError as exc:
+        raise RuntimeError(plain_error(exc)) from exc
     if not target.exists():
         raise RuntimeError("Download finished but no MP4 was written")
+    # When the connection drops for good, ffmpeg skips every segment left and still says it worked: that half VOD
+    # would be kept and clipped as if it were the whole stream.
+    got = _ffprobe_duration(target)
+    if got < expected * 0.98 - 30:
+        target.unlink()
+        raise RuntimeError(
+            f"Only {got / 60:.0f} of {expected / 60:.0f} minutes downloaded before the connection dropped. "
+            "Check your internet connection, then press Resume."
+        )
     return target
 
 
