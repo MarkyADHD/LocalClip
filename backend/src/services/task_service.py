@@ -680,6 +680,7 @@ class TaskService(ClipEditingMixin):
             return {
                 "task_id": task_id,
                 "clips_count": len(clip_ids),
+                "new_clips": len(clip_ids) - (len(existing_clips) if find_more else 0),
                 "segments": result["segments"],
                 "summary": result.get("summary"),
                 "key_topics": result.get("key_topics"),

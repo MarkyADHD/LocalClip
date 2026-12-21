@@ -5,6 +5,7 @@ Worker tasks - background jobs processed by arq workers.
 import asyncio
 import logging
 import threading
+from time import monotonic
 from typing import Dict, Any, Optional
 import json
 from arq import Retry
@@ -52,6 +53,7 @@ async def process_video_task(
     """
     from ..database import AsyncSessionLocal
     from ..runtime_settings import load_runtime_settings_cache
+    from ..notify import run_ended
     from ..services.task_service import TaskService
     from ..workers.progress import ProgressTracker
 
@@ -60,6 +62,8 @@ async def process_video_task(
 
     # Create progress tracker
     progress = ProgressTracker(ctx["redis"], task_id)
+
+    started = monotonic()
 
     async with AsyncSessionLocal() as db:
         await load_runtime_settings_cache(db)
@@ -118,6 +122,7 @@ async def process_video_task(
                 cancel_event.reset(token)
 
             logger.info(f"Task {task_id} completed successfully")
+            await run_ended(db, task_id, monotonic() - started, result)
             return result
 
         except TaskRunBusy:
@@ -142,6 +147,7 @@ async def process_video_task(
                     await progress.error("Task failed permanently after retries")
             except Exception:
                 logger.exception("Failed to persist dead-letter payload")
+            await run_ended(db, task_id, monotonic() - started)
             # Error will be caught by arq and task status will be updated
             raise
 

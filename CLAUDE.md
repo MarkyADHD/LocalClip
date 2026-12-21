@@ -210,6 +210,12 @@ accurate about exactly what is sent.
 (`backend/src/problem_report.py`, `GET /admin/problem-report`) shows the PC's details and log ends for the user to paste into a
 GitHub issue. The app never sends it; keep it that way (README privacy policy).
 
+### Notifications
+
+`backend/src/notify.py`: the worker shows a Windows notification when a generation, Find more or Long video of over a minute ends (ready or
+failed, not cancelled). Off switch: Settings > Notifications (`users.notify_on_completion`). The text goes to PowerShell through the
+environment, never inside the script.
+
 ### Setup check
 
 `backend/src/setup_check.py` (`GET /admin/setup-check`) lists what stops this PC from making clips (no AI model, no ffmpeg) or

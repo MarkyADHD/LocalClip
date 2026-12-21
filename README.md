@@ -73,6 +73,7 @@ You don't need a subscription, you don't upload your VODs to someone else's serv
 - **Twitch and Kick VODs and clips, and YouTube links**, or upload any video file. Streams of any length work, 24-hour ones included.
 - **Log in with Twitch** and pick a stream from your own VOD list instead of hunting for the link.
 - **Auto-clip your new streams.** Turn it on in My Twitch, and when a stream ends LocalClip clips it by itself with the look of your last clips.
+- **A Windows notification when your clips are ready**, so you can leave it running. Off switch in Settings.
 - **AI clip finding, tuned for streams.** The AI reads the whole transcript and picks 15–90 second stream moments (fails, clutches, reactions, chat going wild) with a strong hook, scoring each one for virality.
 - **Twitch chat signals.** LocalClip pulls the chat replay and finds the spikes where chat exploded (KEKW, LUL, Pog, "clip it"). The AI gets those as hints.
 - **YouTube viewer signals.** For a past YouTube stream it reads the live chat replay the same way, and for any YouTube video the "most replayed" parts.
