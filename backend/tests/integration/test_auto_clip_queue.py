@@ -33,6 +33,7 @@ async def test_a_stream_that_ended_is_clipped_once_with_the_last_look(
     FakeQueueAdapter.enqueued_jobs.clear()
 
     user = await create_user(db_session, user_id="user-1")
+    await db_session.execute(text("DELETE FROM sources WHERE url LIKE '%twitch.tv/videos/90000%'"))  # an earlier run's
     source = await create_source(db_session)
     last = await create_task(db_session, user_id=user["id"], source_id=source["id"])
     await db_session.execute(text("UPDATE tasks SET status = 'completed'"))
