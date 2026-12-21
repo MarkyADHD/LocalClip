@@ -24,7 +24,21 @@ from ...utils.async_helpers import run_in_thread
 
 router = APIRouter(prefix="/tasks", tags=["post"])
 
-EXPORT_ROOT = Path.home() / "Videos" / "LocalClip"  # ponytail: fixed place, a setting if someone asks for another drive
+
+def videos_folder() -> Path:
+    """The user's Videos folder, also when they or OneDrive moved it."""
+    try:
+        import winreg
+
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+        ) as key:
+            return Path(os.path.expandvars(winreg.QueryValueEx(key, "My Video")[0]))
+    except (ImportError, OSError):  # not Windows, or never moved
+        return Path.home() / "Videos"
+
+
+EXPORT_ROOT = videos_folder() / "LocalClip"  # ponytail: fixed place, a setting if someone asks for another drive
 
 
 def safe_name(text: str, fallback: str) -> str:
