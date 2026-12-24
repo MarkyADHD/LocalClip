@@ -29,6 +29,7 @@
   <a href="#why-not-streamladder">vs StreamLadder</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#troubleshooting">Troubleshooting</a> ·
+  <a href="#support-me">Support me</a> ·
   <a href="https://twitch.tv/markyadhd">Twitch</a>
 </p>
 
@@ -282,6 +283,16 @@ What it sends on its own, so Marky can see how many people use it:
 - **An anonymous user count.** The app adds 1 to a public counter at [abacus.jasoncameron.dev](https://abacus.jasoncameron.dev) once for the install and once per calendar month. The request is a bare web address with no ID and nothing about you, your PC or your videos; like any web request, the counter's server sees your IP address. Turn it off in **Settings > Privacy** and nothing is sent. The code is `backend/src/usage_count.py`.
 
 LocalClip has no accounts, no tracking and no other analytics or telemetry.
+
+## Support me
+
+LocalClip is free, but it costs me a lot of money to keep it running and keep updating it. Claude, the AI I build it with, is expensive. If LocalClip saves you time or a subscription, you can support the project here:
+
+<p align="center">
+  <a href="https://streamelements.com/markyadhd/tip"><img alt="Support LocalClip with a tip on StreamElements" src="https://img.shields.io/badge/Support%20LocalClip-Leave%20a%20tip-FF6B2C?style=for-the-badge" height="40" /></a>
+</p>
+
+Tips are optional. Every feature stays free either way.
 
 ## Follow me on Twitch
 
